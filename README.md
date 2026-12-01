@@ -185,7 +185,7 @@ import { configure } from "tuppence";
 
 configure({
   trackGroup: "My App",   // rename the group in DevTools
-  minDuration: 0,         // draw even the shortest callbacks (default 0.05 ms)
+  minDuration: 0,         // render even the shortest callbacks (default 0.05 ms)
   strategy: "timestamp",  // lighter bars, name and color only
   exclude: ["sp-icon-", /-skeleton$/], // leave these elements out
   enabled: false,         // turn it off completely
@@ -196,7 +196,7 @@ Call `configure` before your elements are defined. `getConfig()` returns the cur
 
 `exclude` leaves out elements you don't need to see, such as icons. A string matches the start of a tag name, and a regular expression is tested against the whole name. Excluded elements get no bars at all.
 
-`strategy` controls how bars are drawn:
+`strategy` controls how bars are rendern:
 
 - `"auto"` (default) uses [`performance.measure`](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measure) and clears each entry from the performance buffer straight away.
 - `"measure"` keeps entries in the buffer, so test scripts can read them.
@@ -218,7 +218,7 @@ Open `http://localhost:5173/demo/`, start recording in the Performance panel, cl
 ## Limitations
 
 - Tracks only show up in Chrome and Edge. Other browsers ignore them.
-- Anything under 0.1 ms is too short to draw.
+- Anything under 0.1 ms is too short to render.
 - Only synchronous work is timed.
 - Render details are for Lit and Stencil. Other custom elements get the Upgrade and lifecycle bars, and can use `track` for the rest.
 - Lit components update one at a time, so their bars sit side by side rather than nested like React's. **Triggered by** shows which parent caused a child's update.
