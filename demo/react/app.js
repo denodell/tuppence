@@ -8,6 +8,10 @@ const PRODUCTS = Array.from({ length: 40 }, (_, i) => ({
   stock: (i * 7) % 23,
 }));
 
+function CartCount({ count }) {
+  return h("span", null, "Cart ", h("nettle-badge", { count }));
+}
+
 function App() {
   const [cart, setCart] = useState(0);
   const [fixed, setFixed] = useState(false);
@@ -40,7 +44,7 @@ function App() {
       "div",
       { className: "bar" },
       h("button", { id: "add", onClick: () => setCart((c) => c + 1) }, "Add to cart"),
-      h("span", null, "Cart ", h("nettle-badge", { count: cart })),
+      h(CartCount, { count: cart }),
       h(
         "label",
         null,
