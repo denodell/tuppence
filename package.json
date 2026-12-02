@@ -1,7 +1,7 @@
 {
   "name": "tuppence",
   "version": "0.1.0",
-  "description": "Find out which web component did it. Shows your web components in the Chrome DevTools Performance panel, as their own custom tracks.",
+  "description": "Adds tracks to the Chrome DevTools Performance panel that show when your web components update, what caused it, and how long it took.",
   "type": "module",
   "license": "MIT",
   "author": "Den Odell",
