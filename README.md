@@ -20,7 +20,7 @@ Import it at the top of your app's entry file, before any components load:
 import "tuppence/register";
 ```
 
-Record a profile in the [Performance panel](https://developer.chrome.com/docs/devtools/performance/overview) and you'll see a **Web Components · Tuppence** group with your components in it. If it's missing, turn on **Show custom tracks** in the panel's capture settings.
+Record a profile in the [Performance panel](https://developer.chrome.com/docs/devtools/performance/overview) and you'll see a **Web Components · Tuppence** group with your components in it. If it's missing, enable **Show custom tracks** in the panel's capture settings.
 
 Tuppence is a development tool. Production builds use an empty version of the package, so none of it ships to your users. See [Production builds](#production-builds).
 
@@ -46,7 +46,7 @@ Tuppence is a development tool. Production builds use an empty version of the pa
 | **Mount** | A component's first update. |
 | **my-element connected** | Lifecycle callbacks: `connected`, `disconnected`, `attributeChanged` and `adopted`. |
 
-**Upgrade** shows each [`customElements.define`](https://developer.mozilla.org/en-US/docs/Web/API/CustomElementRegistry/define) call. Click it to see how many elements already on the page it upgraded.
+**Upgrade** shows each [`customElements.define`](https://developer.mozilla.org/en-US/docs/Web/API/CustomElementRegistry/define) call. Click one of its bars to see how many elements already on the page that call upgraded.
 
 Bars get darker the longer they take, using React's thresholds. Errors show as red bars with the error message.
 
@@ -84,7 +84,7 @@ input.addEventListener("input", () => {
 });
 ```
 
-The bar goes on a **Your code** track. It returns whatever the function returns. If the function throws, the bar is red and shows the error message.
+The bar goes on a **Your code** track, and `track` returns whatever the function returns. If the function throws, the bar is red and shows the error message.
 
 An optional third argument sets the bar's `track`, `color`, `tooltip` and the `properties` shown when it's selected:
 
@@ -94,7 +94,7 @@ track("Filter list", () => filterList(input.value), { track: "Search", color: "s
 
 ## Sharing components with other apps
 
-If you publish components for other apps to use, you can turn Tuppence on from your base class. Every app that uses your components then sees them in DevTools, in a group of their own:
+If you publish components for other apps to use, you can enable Tuppence in your base class. Every app that uses your components then shows them in DevTools, in a group of their own:
 
 ```js
 import { LitElement } from "lit";
@@ -133,7 +133,7 @@ Stencil times rendering and DOM updates together, so each update shows as a sing
 
 ### Publishing Stencil components
 
-A normal `stencil build` leaves Stencil's timings out, so apps using your published package see only the lifecycle bars. You can publish a second build with the timings in, and point development tools at it with the `"development"` [export condition](https://nodejs.org/api/packages.html#conditional-exports):
+A normal `stencil build` leaves Stencil's timings out, so apps using your published package only get the lifecycle bars. You can publish a second build with the timings in, and point development tools at it with the `"development"` [export condition](https://nodejs.org/api/packages.html#conditional-exports):
 
 ```js
 // stencil.profile.config.ts: your normal config, built into its own folder
@@ -161,7 +161,7 @@ stencil build --prod --profile --config stencil.profile.config.ts
 "files": ["components", "components-profile"]
 ```
 
-Vite and webpack pick the profile build in development and the normal one in production. Apps that call `observeStencilProfile()` then see your components' renders by name.
+Vite and webpack pick the profile build in development and the normal one in production. Apps that call `observeStencilProfile()` then show your components' renders by name.
 
 ## Production builds
 
@@ -188,7 +188,7 @@ configure({
   minDuration: 0,         // render even the shortest callbacks (default 0.05 ms)
   strategy: "timestamp",  // lighter bars, name and color only
   exclude: ["sp-icon-", /-skeleton$/], // leave these elements out
-  enabled: false,         // turn it off completely
+  enabled: false,         // disable it completely
 });
 ```
 
@@ -196,9 +196,9 @@ Call `configure` before your elements are defined. `getConfig()` returns the cur
 
 `exclude` leaves out elements you don't need to see, such as icons. A string matches the start of a tag name, and a regular expression is tested against the whole name. Excluded elements get no bars at all.
 
-`strategy` controls how bars are rendern:
+`strategy` controls how bars are rendered:
 
-- `"auto"` (default) uses [`performance.measure`](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measure) and clears each entry from the performance buffer straight away.
+- `"auto"` (default) uses [`performance.measure`](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measure) and clears each entry from the performance buffer right away.
 - `"measure"` keeps entries in the buffer, so test scripts can read them.
 - `"timestamp"` uses `console.timeStamp`. It's lighter, but bars have no details.
 
@@ -221,7 +221,7 @@ Open `http://localhost:5173/demo/`, start recording in the Performance panel, cl
 - Anything under 0.1 ms is too short to render.
 - Only synchronous work is timed.
 - Render details are for Lit and Stencil. Other custom elements get the Upgrade and lifecycle bars, and can use `track` for the rest.
-- Lit components update one at a time, so their bars sit side by side rather than nested like React's. **Triggered by** shows which parent caused a child's update.
+- Lit components update one at a time, so their bars appear side by side instead of nested like React's. **Triggered by** shows which parent caused a child's update.
 
 ## Development
 
