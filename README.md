@@ -1,10 +1,10 @@
 # Tuppence
 
-Tuppence adds tracks to the Chrome DevTools Performance panel that show when your web components update, what caused it, and how long it took.
+Tuppence adds tracks to the Chrome DevTools Performance panel that show each update to your web components, what caused it, and how long it took.
 
 ![Tuppence's Scheduler and Components tracks in Chrome DevTools after a click in the demo, with a demo-counter bar selected and its changed count property listed in the Summary tab.](docs/devtools-lit.png)
 
-It works like the [performance tracks](https://react.dev/reference/dev-tools/react-performance-tracks) React 19.2 added, with the same names and colors, but for Lit, Stencil and other custom elements. It also points out renders where nothing changed.
+It works like the [performance tracks](https://react.dev/reference/dev-tools/react-performance-tracks) React 19.2 added, but for Lit, Stencil and other custom elements, and uses the same names and colors. It also points out renders where nothing changed.
 
 ## Install
 
@@ -40,13 +40,13 @@ Tuppence is a development tool. Production builds use an empty version of the pa
 
 | Bar | What it shows |
 | --- | --- |
-| **my-element** (blue) | The render. Click it to see **Changed Props** with old and new values, how many **Changes batched** into the update, and which parent it was **Triggered by**. |
-| **my-element (no changes)** | The component rendered, but nothing had changed. A property got a new array, object or date with the same values, often from passing `[...]` or `{...}` inline. Yellow when the render took 0.5 ms or more. |
+| **my-element** (blue) | The render. Click it to see **Changed Props** with old and new values, how many **Changes batched** into the update, and **Triggered by**, the parent whose update caused it. |
+| **my-element (no changes)** | The component rendered, but nothing had changed. A property got a new array, object or date with the same values, often from passing `[...]` or `{...}` inline. Yellow when the render takes 0.5 ms or more. |
 | **my-element** (purple) | `firstUpdated()` and `updated()`. |
 | **Mount** | A component's first update. |
 | **my-element connected** | Lifecycle callbacks: `connected`, `disconnected`, `attributeChanged` and `adopted`. |
 
-**Upgrade** shows each [`customElements.define`](https://developer.mozilla.org/en-US/docs/Web/API/CustomElementRegistry/define) call. Click one of its bars to see how many elements already on the page that call upgraded.
+**Upgrade** shows each [`customElements.define`](https://developer.mozilla.org/en-US/docs/Web/API/CustomElementRegistry/define) call. Click one of its bars to see how many elements already on the page were upgraded.
 
 Bars get darker the longer they take, using React's thresholds. Errors show as red bars with the error message.
 
@@ -74,7 +74,7 @@ class MyCounter extends LitElement {
 
 ## Tracking your own code
 
-`track` adds any piece of work to the tracks as a bar, such as an event handler. It's useful for components that do most of their work outside Lit or Stencil:
+`track` adds a bar for any piece of work, such as an event handler. It's useful for components that do most of their work outside Lit or Stencil:
 
 ```js
 import { track } from "tuppence";
@@ -94,7 +94,7 @@ track("Filter list", () => filterList(input.value), { track: "Search", color: "s
 
 ## Sharing components with other apps
 
-If you publish components for other apps to use, you can enable Tuppence in your base class. Every app that uses your components then shows them in DevTools, in a group of their own:
+If you publish components for other apps to use, you can enable Tuppence in your base class. In every app that uses your components, they then show up in DevTools in a group of their own:
 
 ```js
 import { LitElement } from "lit";
@@ -133,7 +133,7 @@ Stencil times rendering and DOM updates together, so each update shows as a sing
 
 ### Publishing Stencil components
 
-A normal `stencil build` leaves Stencil's timings out, so apps using your published package only get the lifecycle bars. You can publish a second build with the timings in, and point development tools at it with the `"development"` [export condition](https://nodejs.org/api/packages.html#conditional-exports):
+A normal `stencil build` leaves Stencil's timings out, so apps using your published package only get the lifecycle bars. You can publish a second build with the timings in, and use the `"development"` [export condition](https://nodejs.org/api/packages.html#conditional-exports) so bundlers pick it in development:
 
 ```js
 // stencil.profile.config.ts: your normal config, built into its own folder
@@ -161,7 +161,7 @@ stencil build --prod --profile --config stencil.profile.config.ts
 "files": ["components", "components-profile"]
 ```
 
-Vite and webpack pick the profile build in development and the normal one in production. Apps that call `observeStencilProfile()` then show your components' renders by name.
+Vite and webpack pick the profile build in development and the normal one in production. In apps that call `observeStencilProfile()`, your components' renders then show up by name.
 
 ## Production builds
 
