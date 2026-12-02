@@ -1,6 +1,6 @@
 {
   "name": "tuppence",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Adds tracks to the Chrome DevTools Performance panel that show each update to your web components, what caused it, and how long it took.",
   "type": "module",
   "license": "MIT",
