@@ -81,9 +81,9 @@
 </main>
 
 <script type="module">
-  import { define, configure } from "../dist/index.js";
-  import { observeStencilProfile } from "../dist/adapters/stencil.js";
-  import { trackLitUpdates } from "../dist/adapters/lit.js";
+  import { define, configure } from "../../dist/index.js";
+  import { observeStencilProfile } from "../../dist/adapters/stencil.js";
+  import { trackLitUpdates } from "../../dist/adapters/lit.js";
   import { LitElement, html } from "lit";
 
   const strategy = new URLSearchParams(location.search).get("strategy");

@@ -17,7 +17,7 @@ async function recordDemo(query) {
     const page = await browser.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`${server.origin}/demo/index.html${query}`, { waitUntil: "networkidle0" });
+    await page.goto(`${server.origin}/demo/web-components/index.html${query}`, { waitUntil: "networkidle0" });
     await page.tracing.start({ path: file });
     for (const id of CLICKS) {
       await page.click(`#${id}`);
