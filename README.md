@@ -230,3 +230,7 @@ Open `http://localhost:5173/demo/`, start recording in the Performance panel, cl
 ## License
 
 MIT
+
+## The name
+
+Tuppence is named after Tuppence Beresford, the Agatha Christie detective with a habit of getting to the bottom of things. This library helps you get to the bottom of why your web components update.
