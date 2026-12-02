@@ -2,7 +2,7 @@
 
 Tuppence adds tracks to the Chrome DevTools Performance panel that show each update to your web components, what caused it, and how long it took.
 
-![Tuppence's Scheduler and Components tracks in Chrome DevTools after a click in the demo, with a demo-counter bar selected and its changed count property listed in the Summary tab.](docs/devtools-lit.png)
+![Tuppence's Scheduler and Components tracks in Chrome DevTools after a click in the demo, with a demo-counter bar selected and its changed count property listed in the Summary tab.](.github/images/devtools-lit.png)
 
 It works like the [performance tracks](https://react.dev/reference/dev-tools/react-performance-tracks) React 19.2 added, but for Lit, Stencil and other custom elements, and uses the same names and colors. It also points out renders where nothing changed.
 
@@ -211,7 +211,7 @@ npm install
 npm run demo
 ```
 
-Open `http://localhost:5173/demo/`, start recording in the Performance panel, click a few buttons, then stop.
+Open `http://localhost:5173/demo/web-components/`, start recording in the Performance panel, click a few buttons, then stop.
 
 `npm run demo:react` runs a second demo, a React app using a small library of Lit components, at `http://localhost:5174/`.
 
