@@ -6,3 +6,4 @@ coverage/
 test/stencil-app/src/components.d.ts
 test/stencil-app/.stencil/
 test/stencil-app/www/
+site/
