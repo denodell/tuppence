@@ -6,6 +6,8 @@ Tuppence adds tracks to the Chrome DevTools Performance panel that show each upd
 
 It works like the [performance tracks](https://react.dev/reference/dev-tools/react-performance-tracks) React 19.2 added, but for Lit, Stencil and other custom elements, and uses the same names and colors. It also points out renders where nothing changed.
 
+You can [try the demo](https://denodell.github.io/tuppence/) in Chrome without installing anything.
+
 ## Install
 
 ```sh
@@ -214,6 +216,8 @@ npm run demo
 Open `http://localhost:5173/demo/web-components/`, start recording in the Performance panel, click a few buttons, then stop.
 
 `npm run demo:react` runs a second demo, a React app using a small library of Lit components, at `http://localhost:5174/`.
+
+Both are also online, at [denodell.github.io/tuppence](https://denodell.github.io/tuppence/) and [denodell.github.io/tuppence/react](https://denodell.github.io/tuppence/react/). `npm run demo:build` builds that site into `site/`, and it's deployed on each push to `main`.
 
 ## Limitations
 
