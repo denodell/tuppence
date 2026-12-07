@@ -8,6 +8,8 @@ It works like the [performance tracks](https://react.dev/reference/dev-tools/rea
 
 You can [try the demo](https://denodell.github.io/tuppence/) in Chrome without installing anything.
 
+I wrote about how and why I built it here: https://calendar.perfplanet.com/2026/tuppence-devtools-web-components/
+
 ## Install
 
 ```sh
