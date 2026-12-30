@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PerformanceObserver } from "node:perf_hooks";
+import { PerformanceMeasure, PerformanceObserver } from "node:perf_hooks";
 import { configure, getConfig, track } from "../dist/index.js";
 // Internal pieces, tested directly.
 import { emit } from "../dist/emit.js";
@@ -368,6 +368,48 @@ test("rerouteMeasures skips entries the map function turns down", async () => {
   unwatch();
   stop();
   assert.equal(seen.length, 0);
+});
+
+test("rerouteMeasures reads detail only on measures whose names match", async () => {
+  const name = unique("read-me");
+  const descriptor = Object.getOwnPropertyDescriptor(PerformanceMeasure.prototype, "detail");
+  const reads = [];
+  const unwatch = rerouteMeasures(new RegExp(`^${name}$`), () => null);
+  Object.defineProperty(PerformanceMeasure.prototype, "detail", {
+    ...descriptor,
+    get() {
+      reads.push(this.name);
+      return descriptor.get.call(this);
+    },
+  });
+  try {
+    for (const x of ["other-a", name, "other-b"]) performance.measure(x, { start: 0, end: 1, detail: { rows: [1] } });
+    await tick();
+  } finally {
+    Object.defineProperty(PerformanceMeasure.prototype, "detail", descriptor);
+    unwatch();
+  }
+  assert.deepEqual(reads, [name]);
+});
+
+test("rerouteMeasures handles matches in the order they finished, with other measures in between", async () => {
+  const tag = unique("order");
+  const order = [];
+  const unwatch = rerouteMeasures(new RegExp(`^${tag} (.+)$`), (m) => {
+    order.push(m[1]);
+    return null;
+  });
+  const add = (name, start, end) => performance.measure(name, { start, end });
+  add(`${tag} outer`, 0, 10);
+  add("other", 0, 3);
+  add(`${tag} tied, first`, 4, 6);
+  add("other", 4, 6);
+  add(`${tag} tied, second`, 4, 6);
+  add(`${tag} inner, same end`, 8, 10);
+  add(`${tag} early`, 0, 2);
+  await tick();
+  unwatch();
+  assert.deepEqual(order, ["early", "tied, first", "tied, second", "inner, same end", "outer"]);
 });
 
 test("rerouteMeasures can turn one entry into several bars", async () => {
