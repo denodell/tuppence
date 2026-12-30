@@ -41,11 +41,17 @@ export function observeStencilProfile(): () => void {
   });
 
   const lanes = new Map<string, Lanes>();
+  const appLoads = new Set<string>();
   const disconnectLoads = rerouteMeasures(
     /^\[Stencil\] (?:Load module for <([^>]+)>|(.+ initial load \(by [^)]+\)))$/,
     (match, entry) => {
       const [, tag, appLoad] = match;
       if (tag && isExcluded(tag)) return null;
+      if (appLoad) {
+        // Stencil repeats these for every component added outside another, for as long as the page is open.
+        if (appLoads.has(appLoad)) return null;
+        appLoads.add(appLoad);
+      }
       const start = entry.startTime;
       const end = start + entry.duration;
       const trackGroup = tag ? stencilGroup(tag) : defaultTrackGroup();

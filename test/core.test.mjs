@@ -359,6 +359,28 @@ test("Stencil module loads go on Loading rows, so overlapping loads never share 
   assert.equal(rows["a-four"], "Loading");
 });
 
+test("Stencil: a repeated initial load is drawn once, for each app and component", async () => {
+  const load = (app, tag, end) => performance.measure(`[Stencil] ${app} initial load (by ${tag})`, { start: t, end: t + end });
+  performance.clearMeasures();
+  const { seen, stop } = collect();
+  const t = performance.now();
+  load("one", "x-row", 10);
+  const unwatch = observeAgain();
+  for (let i = 1; i <= 50; i++) load("one", "x-row", 10 + i);
+  load("one", "x-page", 70);
+  load("two", "x-row", 80);
+  await tick();
+  for (let i = 1; i <= 50; i++) load("one", "x-row", 100 + i);
+  await tick();
+  unwatch();
+  stop();
+  assert.deepEqual(seen.map((e) => [e.name.replace(/^\u200b/, ""), Math.round(e.duration)]), [
+    ["one initial load (by x-row)", 10],
+    ["one initial load (by x-page)", 70],
+    ["two initial load (by x-row)", 80],
+  ]);
+});
+
 test("rerouteMeasures skips entries the map function turns down", async () => {
   const { seen, stop } = collect();
   const name = unique("skip-me");
