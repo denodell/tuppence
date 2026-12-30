@@ -919,6 +919,32 @@
       out.afterRemoving = [...new Set(after.map((b) => b.group))].sort().join(", ");
       return out;
     },
+
+    async litBarsAreClearedTogether() {
+      class ManyEl extends LitElement {
+        static properties = { v: {} };
+        constructor() { super(); trackLitUpdates(this); }
+        render() { work(0.2); return html`${this.v}`; }
+      }
+      customElements.define("many-el", ManyEl);
+      const els = Array.from({ length: 50 }, () => document.createElement("many-el"));
+      document.body.append(...els);
+      await frame();
+      configure({ strategy: "auto" });
+      const measures = () => performance.getEntriesByType("measure").length;
+      const before = measures();
+      const clear = performance.clearMeasures;
+      let clears = 0;
+      performance.clearMeasures = function (name) { clears++; clear.call(this, name); };
+      const drawn = await collect(async () => {
+        for (const el of els) el.v = 1;
+        await els.at(-1).updateComplete;
+      });
+      delete performance.clearMeasures;
+      configure({ strategy: "measure" });
+      els.forEach((el) => el.remove());
+      return { drawn: drawn.length, names: new Set(drawn.map((b) => b.name)).size, clears, added: measures() - before };
+    },
   };
 
   const results = {};

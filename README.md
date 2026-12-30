@@ -202,7 +202,7 @@ Call `configure` before your elements are defined. `getConfig()` returns the cur
 
 `strategy` controls how bars are rendered:
 
-- `"auto"` (default) uses [`performance.measure`](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measure) and clears each entry from the performance buffer right away.
+- `"auto"` (default) uses [`performance.measure`](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measure) and clears its entries from the performance buffer as soon as the current work finishes.
 - `"measure"` keeps entries in the buffer, so test scripts can read them.
 - `"timestamp"` uses `console.timeStamp`. It's lighter, but bars have no details.
 

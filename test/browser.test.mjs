@@ -40,6 +40,13 @@ for (const lit of ["3", "2"]) {
       assert.deepEqual(result("autoStrategyLeavesBufferAlone"), { added: 0, userMeasureKept: 1 });
     });
 
+    test("auto strategy: bars from one round of Lit updates are cleared once per name", { skip }, () => {
+      const r = result("litBarsAreClearedTogether");
+      assert.ok(r.drawn >= 100, `drew ${r.drawn} bars`);
+      assert.equal(r.clears, r.names);
+      assert.equal(r.added, 0);
+    });
+
     test("timestamp strategy adds nothing to the performance buffer", { skip }, () => {
       assert.equal(result("timestampStrategyAddsNothingToBuffer"), 0);
     });

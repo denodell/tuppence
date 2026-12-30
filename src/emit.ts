@@ -143,6 +143,12 @@ export function createTask(name: string): ConsoleTask | null {
 
 /** Draws one bar on a custom track, between two `performance.now()` timestamps. */
 export function emit(name: string, start: number, end: number, options: EmitOptions): void {
+  emitBatched(name, start, end, options);
+  clearDrawn();
+}
+
+/** Like `emit`, but bars drawn in the same turn are cleared together at the end of it. */
+export function emitBatched(name: string, start: number, end: number, options: EmitOptions): void {
   if (!config.enabled || !hasPerformance) return;
   if (!(end > start) && options.color !== "error") return;
   const draw = () => draw_(name, start, end, options);
@@ -187,7 +193,25 @@ function draw_(name: string, start: number, end: number, options: EmitOptions): 
       },
     },
   });
-  if (strategy !== "measure") performance.clearMeasures(measureName);
+  if (strategy !== "measure") clearSoon(measureName);
+}
+
+// Each clearMeasures call takes longer the more measures the page holds, so it runs once per name, not once per bar.
+const drawn = new Set<string>();
+
+function clearSoon(measureName: string): void {
+  if (drawn.size === 0) void Promise.resolve().then(clearDrawn);
+  drawn.add(measureName);
+}
+
+function clearDrawn(): void {
+  const names = [...drawn];
+  drawn.clear();
+  for (const name of names) {
+    try {
+      performance.clearMeasures(name);
+    } catch {}
+  }
 }
 
 export interface TrackOptions {
@@ -220,7 +244,7 @@ export function track<T>(name: string, fn: () => T, options: TrackOptions = {}):
   } catch (e) {
     error = e;
   }
-  emit(name, start, performance.now(), failed ? withError(emitOptions, error) : emitOptions);
+  emitBatched(name, start, performance.now(), failed ? withError(emitOptions, error) : emitOptions);
   if (failed) throw error;
   return result as T;
 }
