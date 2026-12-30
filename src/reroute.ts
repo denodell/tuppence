@@ -22,7 +22,7 @@ export function rerouteMeasures(
 // In the order they finished, so an inner measure is handled before the one around it.
     const entries = list
       .getEntries()
-      .slice()
+      .filter((entry) => re.test(entry.name))
       .sort((a, b) => a.startTime + a.duration - (b.startTime + b.duration) || b.startTime - a.startTime);
     for (const entry of entries) {
       try {
@@ -31,9 +31,7 @@ export function rerouteMeasures(
           | null
           | undefined;
         if (detail && typeof detail === "object" && detail.devtools) continue;
-        const match = re.exec(entry.name);
-        if (!match) continue;
-        const result = map(match, entry);
+        const result = map(re.exec(entry.name)!, entry);
         if (!result) continue;
         for (const { name, start, end, ...options } of Array.isArray(result) ? result : [result]) {
           emit(name, start ?? entry.startTime, end ?? entry.startTime + entry.duration, options);
