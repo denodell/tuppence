@@ -179,6 +179,14 @@ for (const lit of ["3", "2"]) {
       ]);
     });
 
+    test("Lit: a child changed after its parent's update has finished shows 'Parent'", { skip }, () => {
+      const r = result("litParentOfAsyncChange");
+      const changed = [["Changed Props", ""], [`-${NB}v`, "0"], [`+${NB}v`, "1"]];
+      assert.deepEqual(r.rendered, [["Parent", "lit-async-parent"], ...changed]);
+      assert.deepEqual(r.appended, [["Parent", "lit-async-host"], ...changed]);
+      assert.deepEqual(r.top, changed);
+    });
+
     test("Lit: a change made in updated() is a red Cascading Update around the extra update", { skip }, () => {
       const r = result("litCascadingUpdate");
       assert.ok(r.scheduler.includes("Cascading Update"), r.scheduler.join());

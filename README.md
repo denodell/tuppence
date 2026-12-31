@@ -44,7 +44,7 @@ Tuppence is a development tool. Production builds use an empty version of the pa
 
 | Bar | What it shows |
 | --- | --- |
-| **my-element** (blue) | The render. Click it to see **Changed Props** with old and new values, how many **Changes batched** into the update, and **Triggered by**, the parent whose update caused it. |
+| **my-element** (blue) | The render. Click it to see **Changed Props** with old and new values, how many **Changes batched** into the update, and **Triggered by**, the parent whose update caused it. If the change came from somewhere else, such as a `fetch` that finished later, you'll see **Parent** instead, which is the component it's rendered inside. The function stack underneath shows the line of code that made the change. |
 | **my-element (no changes)** | The component rendered, but nothing had changed. A property got a new array, object or date with the same values, often from passing `[...]` or `{...}` inline. Yellow when the render takes 0.5 ms or more. |
 | **my-element** (purple) | `firstUpdated()` and `updated()`. |
 | **Mount** | A component's first update. |
