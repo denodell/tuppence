@@ -203,8 +203,10 @@ Call `configure` before your elements are defined. `getConfig()` returns the cur
 `strategy` controls how bars are rendered:
 
 - `"auto"` (default) uses [`performance.measure`](https://developer.mozilla.org/en-US/docs/Web/API/Performance/measure) and clears each entry from the performance buffer right away.
-- `"measure"` keeps entries in the buffer, so test scripts can read them.
+- `"measure"` keeps entries in the buffer, so test scripts can read them. It draws bars all the time, whether or not you're recording.
 - `"timestamp"` uses `console.timeStamp`. It's lighter, but bars have no details.
+
+With `"auto"` and `"timestamp"`, Tuppence only draws bars while the Performance panel is recording. The rest of the time it skips that work, so it slows your app down much less. If you read the bars from your own code, such as with a `PerformanceObserver`, use `"measure"`.
 
 All three use Chrome's [Performance panel extensibility API](https://developer.chrome.com/docs/devtools/performance/extension).
 
@@ -226,6 +228,7 @@ Both are also online, at [denodell.github.io/tuppence](https://denodell.github.i
 - Tracks only show up in Chrome and Edge. Other browsers ignore them.
 - Anything under 0.1 ms is too short to render.
 - Only synchronous work is timed.
+- If you start recording partway through an update, that update's bar shows how long it took, but not what caused it.
 - Render details are for Lit and Stencil. Other custom elements get the Upgrade and lifecycle bars, and can use `track` for the rest.
 - Lit components update one at a time, so their bars appear side by side instead of nested like React's. **Triggered by** shows which parent caused a child's update.
 

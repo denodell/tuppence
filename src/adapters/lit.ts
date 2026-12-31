@@ -11,7 +11,9 @@ import {
   minDuration,
   now,
   preview,
+  recording,
   renderColor,
+  unrecorded,
   withError,
   type ConsoleTask,
   type Properties,
@@ -88,6 +90,9 @@ function currentEvent(): EventInfo | null {
 
 const updating: Frame[] = [];
 
+// An update stays recorded until it ends, along with everything it causes on the way.
+const watching = () => updating.length > 0 || recording();
+
 const schedulerEnds = new Map<string, number>();
 const schedulerEnd = (group: string) => schedulerEnds.get(group) ?? 0;
 
@@ -139,12 +144,16 @@ class LitUpdateTracker implements ReactiveController {
     this.task = createTask(this.tag);
     host.addController(this);
 
-    if (host.isUpdatePending) this.note(undefined, undefined, true);
+    if (host.isUpdatePending && watching()) this.note(undefined, undefined, true);
 
     const tracker = this;
 
     const requestUpdate = host.requestUpdate;
     host.requestUpdate = function (this: Host, ...args: Parameters<Host["requestUpdate"]>) {
+      if (!watching()) {
+        tracker.forget();
+        return requestUpdate.apply(this, args);
+      }
       try {
         const [name, oldValue, options, useNewValue, newValue] = args as unknown as [
           PropertyKey | undefined,
@@ -180,6 +189,10 @@ class LitUpdateTracker implements ReactiveController {
     const performUpdate = host.performUpdate;
     host.performUpdate = function (this: Host) {
       if (!this.isUpdatePending) return performUpdate.call(this);
+      if (!watching()) {
+        tracker.forget();
+        return unrecorded(() => performUpdate.call(this));
+      }
       const frame = tracker.begin();
       let result: ReturnType<Host["performUpdate"]> | undefined;
       let error: unknown;
@@ -206,11 +219,26 @@ class LitUpdateTracker implements ReactiveController {
     return this.frames[this.frames.length - 1];
   }
 
+  private forget(): void {
+    if (this.changes > 0) this.reset();
+    this.root = null;
+    this.rootProperty = undefined;
+    this.cascadeNext = null;
+  }
+
+  private reset(): void {
+    this.changes = 0;
+    this.oldValues = new Map();
+    this.manual = false;
+    this.triggeredBy = null;
+  }
+
   private note(property: PropertyKey | undefined, oldValue: unknown, initial: boolean): void {
+// Either Lit is about to discard this, as it does with changes made during render, or the update
+// was requested before the recording started, and listing only its later changes would mislead.
+    if (this.changes === 0 && this.host.isUpdatePending && !initial) return;
     const frame = this.current;
     if (frame) {
-// Lit discards changes made during render, so they are skipped here too.
-      if (frame.phase === "render" && this.host.isUpdatePending) return;
       if (frame.phase !== "before-render") {
         this.cascadeNext ??=
           frame.phase === "render" ? "the commit" : frame.first ? "firstUpdated() or updated()" : "updated()";
@@ -239,8 +267,12 @@ class LitUpdateTracker implements ReactiveController {
   }
 
   hostConnected(): void {
-    if (this.rootProperty !== undefined && this.host.isUpdatePending && !this.root) {
-      this.root = { at: now(), event: currentEvent(), property: this.rootProperty };
+    const { host } = this;
+    if (host.isUpdatePending && !this.root) {
+      const unseen = this.changes === 0 && !host.hasUpdated && watching();
+      if (unseen || this.rootProperty !== undefined) {
+        this.root = { at: now(), event: currentEvent(), property: this.rootProperty ?? null };
+      }
     }
     this.rootProperty = undefined;
 
@@ -314,10 +346,7 @@ class LitUpdateTracker implements ReactiveController {
       manual: this.manual,
       triggeredBy: this.triggeredBy,
     };
-    this.changes = 0;
-    this.oldValues = new Map();
-    this.manual = false;
-    this.triggeredBy = null;
+    this.reset();
     return info;
   }
 

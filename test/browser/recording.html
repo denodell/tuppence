@@ -1,0 +1,342 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>recording scenarios</title>
+<script>
+  const params = new URLSearchParams(location.search);
+  const lit2 = params.get("lit") === "2";
+  const base = lit2 ? "/node_modules/lit2/node_modules/" : "/node_modules/";
+  const lit = lit2 ? "/node_modules/lit2/" : "/node_modules/lit/";
+  const map = document.createElement("script");
+  map.type = "importmap";
+  map.textContent = JSON.stringify({
+    imports: {
+      "lit": lit + "index.js",
+      "lit/": lit,
+      "lit-html": base + "lit-html/lit-html.js",
+      "lit-html/": base + "lit-html/",
+      "lit-element/": base + "lit-element/",
+      "@lit/reactive-element": base + "@lit/reactive-element/reactive-element.js",
+      "@lit/reactive-element/": base + "@lit/reactive-element/",
+    },
+  });
+  document.currentScript.after(map);
+
+  const nativeMeasure = performance.measure;
+  window.drawn = 0;
+  performance.measure = function (name, options) {
+    if (options.detail?.devtools) window.drawn++;
+    return nativeMeasure.apply(this, arguments);
+  };
+</script>
+<body>
+<x-plain></x-plain>
+<script type="module" src="/dist/register.js"></script>
+<script type="module">
+  import { configure, define, track, trackElement } from "/dist/index.js";
+  import { LitElement, html } from "lit";
+
+  const work = (ms) => { const end = performance.now() + ms; while (performance.now() < end) {} };
+
+  if (params.has("real")) {
+    window.rowReads = 0;
+    const rows = () => [{ get id() { window.rowReads++; return 1; } }];
+    customElements.define("x-plain", class extends HTMLElement { connectedCallback() { work(1); } });
+    customElements.define("x-list", class extends LitElement {
+      static properties = { rows: {} };
+      render() { work(1); return html`${this.rows.length}`; }
+    });
+    const el = document.createElement("x-list");
+    el.rows = rows();
+    document.body.append(el);
+    window.update = async () => {
+      el.rows = rows();
+      await el.updateComplete;
+      track("Own work", () => work(1));
+    };
+    window.ready = true;
+  } else {
+    window.__results = await scenarios();
+  }
+
+  async function scenarios() {
+    // Stands in for Chrome: reads the probe twice while "recording", once while not.
+    let on = false;
+    let bars = [];
+    performance.measure = (name, { start, end, detail }) => {
+      if (detail.tuppence) {
+        detail.tuppence.reads;
+        if (on) detail.tuppence.reads;
+        return;
+      }
+      if (on) bars.push({ name: name.slice(1), rows: detail.devtools.properties ?? [], ms: end - start });
+    };
+    // Long enough for Tuppence to look again.
+    const LOOK = 12;
+    const wait = () => new Promise((r) => setTimeout(r, LOOK + 3));
+    const turn = async (value) => { await wait(); on = value; };
+    const turnNow = (value) => { on = value; work(LOOK); };
+    const take = () => bars.splice(0);
+    const names = (list) => list.map((b) => b.name);
+    const named = (list, name) => list.find((b) => b.name === name)?.rows;
+
+    let n = 0;
+    async function make(members = {}) {
+      const tag = `sw-${n++}`;
+      const hooks = members.hooks ?? {};
+      class El extends LitElement {
+        static properties = { v: {}, w: {} };
+        constructor() { super(); this.v = 0; this.w = 0; }
+        async scheduleUpdate() { await hooks.hold; return super.scheduleUpdate(); }
+        willUpdate() { hooks.willUpdate?.(this); }
+        render() { work(0.3); hooks.render?.(this); return members.template?.(this) ?? html`${this.v}`; }
+        updated() { hooks.updated?.(this); }
+      }
+      if (!("hold" in hooks)) delete El.prototype.scheduleUpdate;
+      customElements.define(tag, El);
+      const el = document.createElement(tag);
+      if (members.connect !== false) { document.body.append(el); await el.updateComplete; }
+      return { el, tag, hooks };
+    }
+    const update = async (el, v) => { el.v = v; await el.updateComplete; };
+
+    const all = {
+      async idleDrawsNothing() {
+        const { el } = await make();
+        await update(el, 1);
+        on = true;
+        return bars.length;
+      },
+
+      async firstRecordedUpdate() {
+        const child = await make();
+        const { el, tag, hooks } = await make();
+        await turn(true);
+        await wait();
+        hooks.render = () => { child.el.v = el.v; };
+        await update(el, 1);
+        await child.el.updateComplete;
+        const got = take();
+        const rows = named(got, child.tag);
+        return { rows: named(got, tag), triggered: rows[0]?.[1] === tag, childRows: rows.slice(1) };
+      },
+
+      async requestedBeforeStarting() {
+        const { el, tag } = await make();
+        await wait();
+        el.v = 1;
+        turnNow(true);
+        await el.updateComplete;
+        const first = take();
+        await update(el, 2);
+        return { first: names(first), firstRows: named(first, tag), nextRows: named(take(), tag) };
+      },
+
+      async partlyRequestedBeforeStarting() {
+        let release;
+        const { el, tag, hooks } = await make({ hooks: { hold: undefined } });
+        hooks.hold = new Promise((r) => (release = r));
+        await wait();
+        el.v = 1;
+        await turn(true);
+        await wait();
+        el.w = 5;
+        release();
+        await el.updateComplete;
+        return named(take(), tag);
+      },
+
+      async unchangedValueBeforeStarting() {
+        const { el, tag } = await make();
+        el.v = 0;
+        await turn(true);
+        await wait();
+        await update(el, 1);
+        return named(take(), tag);
+      },
+
+      async stoppedBeforeUpdating() {
+        const { el, tag } = await make();
+        await turn(true);
+        await wait();
+        el.v = 1;
+        el.w = 1;
+        turnNow(false);
+        await el.updateComplete;
+        await update(el, 2);
+        await turn(true);
+        await wait();
+        await update(el, 3);
+        return named(take(), tag);
+      },
+
+      async stoppedAndStartedWhilePending() {
+        let release;
+        const { el, tag, hooks } = await make({ hooks: { hold: undefined } });
+        hooks.hold = new Promise((r) => (release = r));
+        await turn(true);
+        await wait();
+        el.v = 1;
+        await turn(false);
+        await wait();
+        el.v = 2;
+        await turn(true);
+        await wait();
+        el.w = 3;
+        release();
+        await el.updateComplete;
+        const got = take();
+        return { names: names(got), rows: named(got, tag) };
+      },
+
+      async startedDuringParentsUpdate() {
+        const child = await make({ connect: false });
+        const { el, tag, hooks } = await make({ template: (el) => html`${document.body.contains(child.el) ? "" : child.el}` });
+        await update(el, 1);
+        await wait();
+        hooks.render = () => { turnNow(true); child.el.v = el.v; };
+        el.v = 2;
+        await el.updateComplete;
+        await child.el.updateComplete;
+        const during = take();
+        hooks.render = () => { child.el.v = el.v; };
+        await update(el, 3);
+        await child.el.updateComplete;
+        const after = take();
+        return {
+          during: names(during).map((name) => (name === child.tag ? "child" : name)),
+          childRows: named(during, child.tag),
+          parentAfter: named(after, tag),
+          triggeredAfter: named(after, child.tag)?.[0]?.[1] === tag,
+        };
+      },
+
+      async stoppedAndStartedDuringUpdate() {
+        const child = await make();
+        const { el, tag, hooks } = await make();
+        await turn(true);
+        await wait();
+        hooks.render = () => { turnNow(false); child.el.v = 1; turnNow(true); };
+        await update(el, 1);
+        await child.el.updateComplete;
+        return named(take(), child.tag)[0]?.[1] === tag;
+      },
+
+      async stoppedDuringUpdate() {
+        const other = await make();
+        const { el, hooks } = await make();
+        await turn(true);
+        await wait();
+        hooks.render = () => turnNow(false);
+        await update(el, 1);
+        await wait();
+        await update(other.el, 1);
+        hooks.render = null;
+        await turn(true);
+        await wait();
+        await update(other.el, 2);
+        return named(take(), other.tag);
+      },
+
+      async cascadeRequestedBeforeStarting() {
+        const { el, tag, hooks } = await make();
+        await wait();
+        hooks.updated = (el) => { if (el.v === 1 && el.w === 0) { el.w = 1; turnNow(true); } };
+        await update(el, 1);
+        await el.updateComplete;
+        const got = take();
+        return { cascade: names(got).includes("Cascading Update"), rows: named(got, tag) };
+      },
+
+      async cascadeStoppedThenStarted() {
+        const { el, hooks } = await make();
+        await turn(true);
+        await wait();
+        hooks.updated = (el) => { if (el.v === 1 && el.w === 0) { el.w = 1; turnNow(false); } };
+        await update(el, 1);
+        await el.updateComplete;
+        await turn(true);
+        await wait();
+        take();
+        await update(el, 2);
+        return names(take()).includes("Cascading Update");
+      },
+
+      async createdBeforeAddedDuring() {
+        const { el, tag } = await make({ connect: false });
+        await turn(true);
+        await wait();
+        document.body.append(el);
+        work(1);
+        await el.updateComplete;
+        const got = take();
+        return { names: names(got), wait: got.find((b) => b.name.startsWith("Update"))?.rows, tag };
+      },
+
+      async startedInsideCallback() {
+        const tag = `sw-${n++}`;
+        class Base extends HTMLElement { connectedCallback() { work(1); } }
+        class Sub extends Base { connectedCallback() { if (!on) turnNow(true); super.connectedCallback(); } }
+        trackElement(Base);
+        define(tag, Sub);
+        await wait();
+        const el = document.createElement(tag);
+        document.body.append(el);
+        const straddling = names(take());
+        document.body.append(el);
+        return { straddling, next: names(take()).map((name) => name.replace(tag, "el")) };
+      },
+
+      async defineWhileRecording() {
+        const tag = `sw-${n++}`;
+        document.body.insertAdjacentHTML("beforeend", `<${tag}></${tag}>`.repeat(3));
+        await turn(true);
+        await wait();
+        // Stopping halfway leaves the count right.
+        class Up extends HTMLElement { connectedCallback() { work(1); if (this.nextSibling) turnNow(false); else on = true; } }
+        customElements.define(tag, Up);
+        return named(take(), `${tag} define`);
+      },
+
+      async defineWhileIdle() {
+        const tag = `sw-${n++}`;
+        await wait();
+        customElements.define(tag, class extends HTMLElement { connectedCallback() { work(1); } });
+        on = true;
+        return { defined: Boolean(customElements.get(tag)), bars: take().length };
+      },
+
+      async measureStrategyIgnoresIt() {
+        configure({ strategy: "measure" });
+        const real = performance.measure;
+        let calls = 0;
+        performance.measure = () => { calls++; };
+        track("always", () => work(1));
+        performance.measure = real;
+        configure({ strategy: "auto" });
+        return calls;
+      },
+    };
+
+    const results = {};
+    for (const [name, fn] of Object.entries(all)) {
+      await turn(false);
+      take();
+      await wait();
+      try { results[name] = { ok: true, value: await fn() }; }
+      catch (e) { results[name] = { ok: false, error: String(e?.stack ?? e) }; }
+    }
+
+    // Left for the test to check after collecting garbage.
+    const { el } = await make();
+    await turn(true);
+    await wait();
+    el.v = { old: true };
+    await el.updateComplete;
+    window.oldValue = new WeakRef(el.v);
+    el.v = 1;
+    turnNow(false);
+    await el.updateComplete;
+    return results;
+  }
+</script>
+</body>

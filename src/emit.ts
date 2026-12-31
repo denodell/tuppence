@@ -141,6 +141,49 @@ export function createTask(name: string): ConsoleTask | null {
   }
 }
 
+const CHECK_EVERY_MS = 10;
+let checkedAt = -Infinity;
+let isRecording = false;
+let unrecordedDepth = 0;
+
+let reads = 0;
+// Nested, so page code that wraps `measure` and copies `detail` doesn't use up a read.
+const PROBE = { tuppence: { get reads() { return ++reads; } } };
+
+/**
+ * Whether anyone can see the bars, so work that only feeds them can be skipped.
+ * Chrome reads `detail` twice while the Performance panel is recording and once when it isn't.
+ * Any other count means we can't tell, so it counts as recording.
+ */
+export function recording(): boolean {
+  if (!config.enabled || !hasPerformance) return false;
+  if (config.strategy === "measure") return true;
+  if (unrecordedDepth > 0) return false;
+  const t = performance.now();
+  if (t >= checkedAt && t - checkedAt < CHECK_EVERY_MS) return isRecording;
+  checkedAt = t;
+  reads = 0;
+  const name = ZERO_WIDTH_SPACE + "tuppence";
+  try {
+    // It has no length, so the panel leaves it out.
+    performance.measure(name, { start: t, end: t, detail: PROBE });
+    performance.clearMeasures(name);
+  } catch {
+    reads = 0;
+  }
+  return (isRecording = reads !== 1);
+}
+
+/** Runs work nobody is recording. If a recording starts meanwhile, it begins after this, not halfway through. */
+export function unrecorded<T>(fn: () => T): T {
+  unrecordedDepth++;
+  try {
+    return fn();
+  } finally {
+    unrecordedDepth--;
+  }
+}
+
 /** Draws one bar on a custom track, between two `performance.now()` timestamps. */
 export function emit(name: string, start: number, end: number, options: EmitOptions): void {
   if (!config.enabled || !hasPerformance) return;
@@ -208,7 +251,7 @@ export interface TrackOptions {
  * Use it for your own work, such as an event handler, so it shows up alongside your components.
  */
 export function track<T>(name: string, fn: () => T, options: TrackOptions = {}): T {
-  if (!config.enabled || !hasPerformance) return fn();
+  if (!recording()) return fn();
   const emitOptions: EmitOptions = { ...options, track: options.track ?? Tracks.code };
   const start = performance.now();
   let result: T | undefined;
