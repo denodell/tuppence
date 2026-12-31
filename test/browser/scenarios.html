@@ -275,6 +275,46 @@
       };
     },
 
+    async litParentOfAsyncChange() {
+      const later = () => new Promise((r) => setTimeout(r, 5));
+      class LitAsyncChild extends LitElement {
+        static properties = { v: { type: Number } };
+        constructor() { super(); this.v = 0; trackLitUpdates(this); }
+        render() { work(0.3); return html`${this.v}`; }
+      }
+      class LitAsyncParent extends LitElement {
+        constructor() { super(); trackLitUpdates(this); }
+        render() { return html`<lit-async-child></lit-async-child>`; }
+        async load() { await later(); this.renderRoot.querySelector("lit-async-child").v++; }
+      }
+      customElements.define("lit-async-child", LitAsyncChild);
+      customElements.define("lit-async-parent", LitAsyncParent);
+      const el = new LitAsyncParent();
+      document.body.append(el);
+      await el.updateComplete;
+      const child = el.renderRoot.querySelector("lit-async-child");
+      await child.updateComplete;
+      await frame();
+      const rendered = await collect(async () => { await el.load(); await child.updateComplete; });
+
+      const host = document.createElement("lit-async-host");
+      const inner = document.createElement("lit-async-child");
+      host.attachShadow({ mode: "open" }).append(inner);
+      document.body.append(host);
+      await inner.updateComplete;
+      await frame();
+      const appended = await collect(async () => { await later(); inner.v++; await inner.updateComplete; });
+
+      const alone = document.createElement("lit-async-child");
+      document.body.append(alone);
+      await alone.updateComplete;
+      await frame();
+      const top = await collect(async () => { alone.v++; await alone.updateComplete; });
+
+      const rows = (got) => on("Components", got).find((b) => b.name === "lit-async-child")?.rows;
+      return { rendered: rows(rendered), appended: rows(appended), top: rows(top) };
+    },
+
     async litCascadingUpdate() {
       class LitCascade extends LitElement {
         static properties = { v: { type: Number }, doubled: { type: Number } };

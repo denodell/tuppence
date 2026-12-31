@@ -162,7 +162,7 @@ test("Stencil timings are copied onto the React-style tracks, once each", async 
   ]);
 });
 
-import { preview, renderColor, effectColor, createTask } from "../dist/emit.js";
+import { preview, renderColor, effectColor, createTask, createTaskHere } from "../dist/emit.js";
 import { observeStencilProfile as observeAgain } from "../dist/adapters/stencil.js";
 
 test("preview formats each kind of value briefly, like React's Changed Props", () => {
@@ -232,6 +232,24 @@ test("track reports non-Error throws and does nothing extra when disabled", asyn
   await tick();
   stop();
   assert.deepEqual(seen.map((e) => [e.name, e.detail.devtools.properties]), [["<t> str", [["Error", "plain string"]]]]);
+});
+
+test("createTaskHere leaves no measure behind, and still makes a task if measuring fails", async () => {
+  const { measure } = performance;
+  const { createTask: original } = console;
+  const task = { run: (fn) => fn() };
+  console.createTask = () => task;
+  try {
+    const before = performance.getEntriesByType("measure").length;
+    assert.equal(createTaskHere("x"), task);
+    await tick();
+    assert.equal(performance.getEntriesByType("measure").length, before);
+    performance.measure = () => { throw new Error("no measures"); };
+    assert.equal(createTaskHere("x"), task);
+  } finally {
+    performance.measure = measure;
+    console.createTask = original;
+  }
 });
 
 test("createTask falls back to null when the console cannot make tasks", () => {

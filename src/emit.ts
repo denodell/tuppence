@@ -131,6 +131,19 @@ type TimeStamp = (
   color: string,
 ) => void;
 
+const SAMPLE = ZERO_WIDTH_SPACE + "tuppence";
+
+/** Creates a task whose stack trace includes the code running now, however quickly it finishes. */
+export function createTaskHere(name: string): ConsoleTask | null {
+  // Chrome samples the stack at each measure. This one has no length, so the panel leaves it out.
+  try {
+    const at = performance.now();
+    performance.measure(SAMPLE, { start: at, end: at });
+    performance.clearMeasures(SAMPLE);
+  } catch {}
+  return createTask(name);
+}
+
 export function createTask(name: string): ConsoleTask | null {
   const create = (console as unknown as { createTask?: (name: string) => ConsoleTask }).createTask;
   if (typeof create !== "function") return null;

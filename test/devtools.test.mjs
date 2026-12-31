@@ -112,3 +112,53 @@ for (const [mode, query] of [
     });
   });
 }
+
+test("the stack shows the code that made the change, even if the element was created while recording", { skip, timeout: 120000 }, async () => {
+  const server = await serve();
+  const browser = await launch();
+  let trace;
+  try {
+    const page = await browser.newPage();
+    await page.goto(`${server.origin}/demo/web-components/index.html`, { waitUntil: "networkidle0" });
+    await page.tracing.start({
+      categories: [
+        "-*",
+        "devtools.timeline",
+        "blink.user_timing",
+        "v8.execute",
+        "disabled-by-default-devtools.timeline",
+        "disabled-by-default-devtools.timeline.stack",
+        "disabled-by-default-v8.cpu_profiler",
+        "disabled-by-default-v8.inspector",
+      ],
+    });
+    await page.evaluate(async () => {
+      const el = document.createElement("demo-counter");
+      document.body.append(el);
+      await el.updateComplete;
+      await (async function loadCount() {
+        await new Promise((r) => setTimeout(r, 20));
+        el.count = 41;
+      })();
+      await el.updateComplete;
+    });
+    trace = JSON.parse(Buffer.from(await page.tracing.stop()).toString());
+  } finally {
+    await browser.close();
+    server.close();
+  }
+
+  const { analyzeEvents } = await import("@paulirish/trace_engine/analyze-trace.mjs");
+  const { get } = await import("@paulirish/trace_engine/models/trace/extras/StackTraceForEvent.js");
+  const { parsedTrace } = await analyzeEvents(trace.traceEvents);
+  const data = parsedTrace.data ?? parsedTrace;
+  const bar = summarise(data.ExtensionTraceData).Components.find((e) => props(e)["+\u00a0count"] === "41");
+  assert.ok(bar, "a bar for the change");
+
+  const names = [];
+  for (let s = get(bar, data); s; s = s.parent) {
+    names.push(s.description, ...s.callFrames.map((f) => f.functionName));
+  }
+  assert.ok(names.includes("Set count"), names.join());
+  assert.ok(names.includes("loadCount"), names.join());
+});

@@ -4,6 +4,7 @@ import {
   REMOVED,
   Tracks,
   createTask,
+  createTaskHere,
   effectColor,
   emit,
   isEnabled,
@@ -102,6 +103,7 @@ interface Frame {
   info: UpdateInfo | null;
   renderEnd: number | null;
   effectsStart: number | null;
+  task: ConsoleTask | null;
 }
 
 interface UpdateInfo {
@@ -121,6 +123,9 @@ class LitUpdateTracker implements ReactiveController {
   readonly tag: string;
   readonly task: ConsoleTask | null;
 
+  private readonly owner: string | null;
+  private changeTask: ConsoleTask | null = null;
+
   private changes = 0;
   private oldValues = new Map<PropertyKey, unknown>();
   private manual = false;
@@ -137,6 +142,7 @@ class LitUpdateTracker implements ReactiveController {
   constructor(private host: Host) {
     this.tag = labelFor(host);
     this.task = createTask(this.tag);
+    this.owner = updating[updating.length - 1]?.tracker.tag ?? null;
     host.addController(this);
 
     if (host.isUpdatePending) this.note(undefined, undefined, true);
@@ -202,6 +208,12 @@ class LitUpdateTracker implements ReactiveController {
     return groupFor(this.tag, this.host.constructor);
   }
 
+  private get parent(): string | null {
+    if (this.owner) return this.owner;
+    const root = this.host.getRootNode();
+    return typeof ShadowRoot !== "undefined" && root instanceof ShadowRoot ? labelFor(root.host) : null;
+  }
+
   private get current(): Frame | undefined {
     return this.frames[this.frames.length - 1];
   }
@@ -221,6 +233,13 @@ class LitUpdateTracker implements ReactiveController {
       else this.markRoot(property);
     }
 
+    // Created at the change, so DevTools shows the code that made it instead of the constructor.
+    if (this.changes === 0) {
+      const caused = initial || this.triggeredBy;
+      this.changeTask = caused
+        ? null
+        : createTaskHere(property === undefined ? "requestUpdate()" : `Set ${String(property)}`);
+    }
     this.changes++;
     if (property === undefined) {
       if (!initial) this.manual = true;
@@ -289,7 +308,9 @@ class LitUpdateTracker implements ReactiveController {
       info: null,
       renderEnd: null,
       effectsStart: null,
+      task: this.changeTask ?? this.task,
     };
+    this.changeTask = null;
     this.cascadeNext = null;
     this.frames.push(frame);
     updating.push(frame);
@@ -324,6 +345,7 @@ class LitUpdateTracker implements ReactiveController {
   private drawUpdateWait(updateStart: number): void {
     const root = this.root;
     if (!root) return;
+    const task = this.changeTask ?? this.task;
     const trackGroup = this.group;
     const requestAt = Math.max(root.at, schedulerEnd(trackGroup));
     if (root.event) {
@@ -333,7 +355,7 @@ class LitUpdateTracker implements ReactiveController {
           track: Tracks.scheduler,
           trackGroup,
           color: "warning",
-          task: this.task,
+          task,
         });
       }
     }
@@ -344,7 +366,7 @@ class LitUpdateTracker implements ReactiveController {
         track: Tracks.scheduler,
         trackGroup,
         color: "primary-light",
-        task: this.task,
+        task,
         properties,
       });
     }
@@ -360,9 +382,9 @@ class LitUpdateTracker implements ReactiveController {
 
     const ran = frame.info !== null;
     const info = frame.info ?? this.takeInfo();
-    const { tag, task } = this;
+    const { tag } = this;
     const trackGroup = this.group;
-    const { start, first, cascade } = frame;
+    const { start, first, cascade, task } = frame;
     const renderEnd = frame.renderEnd ?? frame.effectsStart ?? end;
 
     const sameContents =
@@ -378,7 +400,9 @@ class LitUpdateTracker implements ReactiveController {
       const rows: Properties = [];
       if (noChanges) rows.push(["No changes", copies]);
       else if (sameContents.length) rows.push(["Same contents, new object", sameContents.join(", ")]);
+      const parent = info.changes > 0 && !info.triggeredBy ? this.parent : null;
       if (info.triggeredBy) rows.push(["Triggered by", info.triggeredBy]);
+      else if (parent) rows.push(["Parent", parent]);
       if (info.changes > 1) rows.push(["Changes batched", String(info.changes)]);
       if (info.manual && info.changed.length === 0) rows.push(["Update requested", "requestUpdate()"]);
       if (!first && info.changed.length) {
