@@ -1,4 +1,4 @@
-import { emit, type EmitOptions } from "./emit.js";
+import { emitBatched, type EmitOptions } from "./emit.js";
 
 export interface RerouteTarget extends EmitOptions {
   name: string;
@@ -36,7 +36,7 @@ export function rerouteMeasures(
         const result = map(match, entry);
         if (!result) continue;
         for (const { name, start, end, ...options } of Array.isArray(result) ? result : [result]) {
-          emit(name, start ?? entry.startTime, end ?? entry.startTime + entry.duration, options);
+          emitBatched(name, start ?? entry.startTime, end ?? entry.startTime + entry.duration, options);
         }
       } catch (error) {
         if (typeof reportError === "function") reportError(error);

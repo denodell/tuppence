@@ -5,7 +5,7 @@ import {
   Tracks,
   createTask,
   effectColor,
-  emit,
+  emitBatched,
   isEnabled,
   isExcluded,
   minDuration,
@@ -329,7 +329,7 @@ class LitUpdateTracker implements ReactiveController {
     if (root.event) {
       const eventStart = Math.max(root.event.timeStamp, schedulerEnd(trackGroup));
       if (requestAt > eventStart) {
-        emit(`Event: ${root.event.type}`, eventStart, requestAt, {
+        emitBatched(`Event: ${root.event.type}`, eventStart, requestAt, {
           track: Tracks.scheduler,
           trackGroup,
           color: "warning",
@@ -340,7 +340,7 @@ class LitUpdateTracker implements ReactiveController {
     if (updateStart > requestAt) {
       const properties: Properties = [["Component name", this.tag]];
       if (root.property) properties.push(["Property", root.property]);
-      emit(updateStart - requestAt > 5 ? "Update Blocked" : "Update", requestAt, updateStart, {
+      emitBatched(updateStart - requestAt > 5 ? "Update Blocked" : "Update", requestAt, updateStart, {
         track: Tracks.scheduler,
         trackGroup,
         color: "primary-light",
@@ -395,7 +395,7 @@ class LitUpdateTracker implements ReactiveController {
 
     if (failed || ran) {
       if (cascade) {
-        emit("Cascading Update", start, end, {
+        emitBatched("Cascading Update", start, end, {
           track: Tracks.scheduler,
           trackGroup,
           color: "error",
@@ -407,22 +407,22 @@ class LitUpdateTracker implements ReactiveController {
         });
       }
       if (failed) {
-        emit("Errored", start, end, { track: Tracks.scheduler, trackGroup, color: "error", task });
+        emitBatched("Errored", start, end, { track: Tracks.scheduler, trackGroup, color: "error", task });
       } else {
-        emit("Render", start, renderEnd, { track: Tracks.scheduler, trackGroup, color: "primary-dark", task });
+        emitBatched("Render", start, renderEnd, { track: Tracks.scheduler, trackGroup, color: "primary-dark", task });
         if (end > renderEnd) {
-          emit("Commit", renderEnd, end, { track: Tracks.scheduler, trackGroup, color: "secondary-dark", task });
+          emitBatched("Commit", renderEnd, end, { track: Tracks.scheduler, trackGroup, color: "secondary-dark", task });
         }
       }
       schedulerEnds.set(trackGroup, Math.max(schedulerEnd(trackGroup), end));
     }
 
     if (failed) {
-      emit(tag, start, end, withError({ track: Tracks.components, trackGroup, task, properties: details }, error));
+      emitBatched(tag, start, end, withError({ track: Tracks.components, trackGroup, task, properties: details }, error));
       return;
     }
     if (!ran) {
-      emit(`${tag} skipped`, start, end, {
+      emitBatched(`${tag} skipped`, start, end, {
         track: Tracks.components,
         trackGroup,
         color: "primary-light",
@@ -432,8 +432,8 @@ class LitUpdateTracker implements ReactiveController {
       });
       return;
     }
-    if (first) emit("Mount", start, end, { track: Tracks.components, trackGroup, color: "warning", task });
-    emit(noChanges ? `${tag} (no changes)` : tag, start, renderEnd, {
+    if (first) emitBatched("Mount", start, end, { track: Tracks.components, trackGroup, color: "warning", task });
+    emitBatched(noChanges ? `${tag} (no changes)` : tag, start, renderEnd, {
       track: Tracks.components,
       trackGroup,
       color: noChanges && renderColor(renderEnd - start) !== "primary-light" ? "warning" : renderColor(renderEnd - start),
@@ -442,7 +442,7 @@ class LitUpdateTracker implements ReactiveController {
       properties: details,
     });
     if (frame.effectsStart !== null && end - frame.effectsStart >= minDuration()) {
-      emit(tag, frame.effectsStart, end, {
+      emitBatched(tag, frame.effectsStart, end, {
         track: Tracks.components,
         trackGroup,
         color: effectColor(end - frame.effectsStart),

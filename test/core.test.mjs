@@ -662,3 +662,93 @@ test("track puts bars on a \"Your code\" track unless told otherwise", async () 
   assert.deepEqual(got.filter(([n]) => n === "<y> custom"), [["<y> custom", "Handlers", "secondary", "hi"]]);
   assert.deepEqual(got.filter(([n]) => n === "<y> default").map(([, t]) => t), ["Your code"]);
 });
+
+const INVISIBLE = "\u200b";
+const left = () => performance.getEntriesByType("measure").filter((e) => e.name.startsWith(INVISIBLE)).map((e) => e.name);
+
+function spyOnClears(replacement = (clear, name) => clear(name)) {
+  const own = Object.getOwnPropertyDescriptor(performance, "clearMeasures");
+  const clear = performance.clearMeasures.bind(performance);
+  const cleared = [];
+  performance.clearMeasures = (name) => {
+    cleared.push(name);
+    replacement(clear, name);
+  };
+  const restore = () => {
+    if (own) Object.defineProperty(performance, "clearMeasures", own);
+    else delete performance.clearMeasures;
+  };
+  return { cleared, restore };
+}
+
+test("bars drawn together are cleared once per name, and observers still get every one", async () => {
+  configure({ strategy: "auto" });
+  performance.clearMeasures();
+  const { seen, stop } = collect();
+  const { cleared, restore } = spyOnClears();
+  performance.measure("<b> one", { start: 0, end: 1 });
+  for (let i = 0; i < 50; i++) {
+    track("<b> one", () => {}, { color: "error" });
+    track("<b> two", () => {}, { color: "error", properties: [["i", String(i)]] });
+  }
+  await tick();
+  restore();
+  stop();
+  configure({ strategy: "measure" });
+  assert.deepEqual(cleared, [`${INVISIBLE}<b> one`, `${INVISIBLE}<b> two`]);
+  assert.deepEqual(left(), []);
+  assert.equal(performance.getEntriesByName("<b> one").length, 1, "the page's own measure is kept");
+  assert.equal(seen.length, 100);
+  assert.deepEqual(seen.at(-1).detail.devtools.properties, [["i", "49"]]);
+});
+
+test("Stencil timings arriving together are cleared once per name", async () => {
+  configure({ strategy: "auto" });
+  performance.clearMeasures();
+  const { cleared, restore } = spyOnClears();
+  const unwatch = observeAgain();
+  const t = performance.now();
+  for (let i = 0; i < 100; i++) {
+    performance.measure("[Stencil] render() <b-row>", { start: t + i, end: t + i + 0.5 });
+    performance.measure("[Stencil] update() <b-row>", { start: t + i, end: t + i + 0.8 });
+  }
+  await tick();
+  unwatch();
+  restore();
+  configure({ strategy: "measure" });
+  assert.ok(cleared.length <= 10, `${cleared.length} clears for 200 bars`);
+  assert.deepEqual(left(), []);
+  assert.equal(performance.getEntriesByType("measure").length, 200, "Stencil's own measures are kept");
+});
+
+test("a clear that fails does not stop the other names or later batches", async () => {
+  configure({ strategy: "auto" });
+  performance.clearMeasures();
+  const { cleared, restore } = spyOnClears((clear, name) => {
+    if (name.endsWith("bad")) throw new Error("clear broke");
+    clear(name);
+  });
+  for (const name of ["<c> bad", "<c> good"]) track(name, () => {}, { color: "error" });
+  await tick();
+  assert.deepEqual(left(), [`${INVISIBLE}<c> bad`]);
+  track("<c> later", () => {}, { color: "error" });
+  await tick();
+  restore();
+  assert.deepEqual(cleared.map((n) => n.slice(1)), ["<c> bad", "<c> good", "<c> later"]);
+  assert.deepEqual(left(), [`${INVISIBLE}<c> bad`]);
+  performance.clearMeasures();
+  configure({ strategy: "measure" });
+});
+
+test("settings changed straight after drawing: hidden bars are still cleared, plain ones still kept", async () => {
+  performance.clearMeasures();
+  configure({ strategy: "auto" });
+  track("<s> hidden", () => {}, { color: "error" });
+  configure({ strategy: "measure" });
+  track("<s> kept", () => {}, { color: "error" });
+  configure({ strategy: "auto", enabled: false });
+  await tick();
+  configure({ strategy: "measure", enabled: true });
+  assert.deepEqual(left(), []);
+  assert.equal(performance.getEntriesByName("<s> kept").length, 1);
+});

@@ -2,7 +2,7 @@ import {
   ADDED,
   REMOVED,
   Tracks,
-  emit,
+  emitBatched,
   isEnabled,
   isExcluded,
   minDuration,
@@ -125,7 +125,7 @@ function instrument(ctor: CustomElementConstructor, options: TrackElementOptions
                 ]
               : undefined,
         };
-        emit(`${tag} ${label}`, start, end, failed ? withError(options, error) : options);
+        emitBatched(`${tag} ${label}`, start, end, failed ? withError(options, error) : options);
       }
       if (failed) throw error;
       return result;
@@ -192,7 +192,7 @@ export function define(
     throw error;
   } finally {
     upgrading = previous;
-    emit(`${tagName} define`, start, now(), {
+    emitBatched(`${tagName} define`, start, now(), {
       track: Tracks.upgrade,
       trackGroup: groupFor(tagName, ctor),
       color: failed ? "error" : "tertiary",
