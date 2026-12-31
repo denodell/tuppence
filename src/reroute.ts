@@ -13,6 +13,7 @@ export function rerouteMeasures(
     match: RegExpExecArray,
     entry: PerformanceEntry,
   ) => RerouteTarget | RerouteTarget[] | null,
+  before?: (entries: PerformanceEntry[]) => void,
 ): () => void {
   if (typeof PerformanceObserver === "undefined") return () => {};
 
@@ -24,6 +25,7 @@ export function rerouteMeasures(
       .getEntries()
       .slice()
       .sort((a, b) => a.startTime + a.duration - (b.startTime + b.duration) || b.startTime - a.startTime);
+    before?.(entries);
     for (const entry of entries) {
       try {
         const detail = (entry as PerformanceMeasure).detail as

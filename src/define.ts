@@ -12,7 +12,9 @@ import {
   type EmitOptions,
   type TrackColor,
 } from "./emit.js";
+import { labelFor, runAs } from "./elements.js";
 import { groupFor } from "./groups.js";
+import { instrumentProperties } from "./properties.js";
 
 export type LifecycleCallback =
   | "connectedCallback"
@@ -46,16 +48,7 @@ export interface TrackElementOptions {
   callbacks?: readonly LifecycleCallback[];
 }
 
-export function labelFor(el: Element): string {
-  const ctor = el.constructor as CustomElementConstructor;
-  const registered =
-    typeof customElements !== "undefined" && typeof customElements.getName === "function"
-      ? customElements.getName(ctor)
-      : null;
-  return registered ?? el.localName;
-}
-
-/** Times a class's lifecycle callbacks. Call it before the class is defined. */
+/** Times a class's lifecycle callbacks, property setters and render method. Call it before the class is defined. */
 export function trackElement(
   ctor: CustomElementConstructor,
   options: TrackElementOptions = {},
@@ -103,7 +96,7 @@ function instrument(ctor: CustomElementConstructor, options: TrackElementOptions
       let error: unknown;
       let failed = true;
       try {
-        result = call();
+        result = runAs(this, labelFor(this), call);
         failed = false;
       } catch (e) {
         error = e;
@@ -138,8 +131,10 @@ function instrument(ctor: CustomElementConstructor, options: TrackElementOptions
   const originals = patches.map(([cb]) => [cb, Object.getOwnPropertyDescriptor(proto, cb)] as const);
   for (const [cb, descriptor] of patches) Object.defineProperty(proto, cb, descriptor);
   Object.defineProperty(proto, PATCHED, { value: true, configurable: true });
+  const undoProperties = instrumentProperties(ctor);
 
   return () => {
+    undoProperties();
     for (const [cb, descriptor] of originals) {
       if (descriptor) Object.defineProperty(proto, cb, descriptor);
       else delete proto[cb];

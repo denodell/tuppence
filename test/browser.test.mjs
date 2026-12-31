@@ -187,6 +187,71 @@ for (const lit of ["3", "2"]) {
       assert.deepEqual(r.top, changed);
     });
 
+    test("plain elements: a property change shows its cause and its old and new values", { skip }, () => {
+      const r = result("plainPropertyUpdates");
+      const changed = (from, to) => [["Changed Props", ""], [`-${NB}v`, from], [`+${NB}v`, to]];
+      assert.deepEqual(r.mount, [[["Triggered by", "plain-parent"]]]);
+      assert.deepEqual(r.sync, [[["Parent", "plain-parent"], ...changed("0", "1")]]);
+      assert.deepEqual(r.same.filter((n) => n.includes(" set ")), []);
+      assert.deepEqual(r.batched, [[["Parent", "plain-parent"], ["Changes batched", "2"], ...changed("0", "2")]]);
+      assert.deepEqual(r.fromParent, [[["Triggered by", "plain-parent"], ...changed("1", "5")]]);
+    });
+
+    test("plain elements: a Lit parent shows up as the cause", { skip }, () => {
+      assert.deepEqual(result("plainInsideLit")[0], ["Triggered by", "lit-outer"]);
+    });
+
+    test("plain elements: a property that sets an attribute still shows the change on the render", { skip }, () => {
+      const bars = result("plainAttributeSetter");
+      assert.deepEqual(bars.map(([name]) => name).sort(), ["plain-attr", "plain-attr attributeChanged"]);
+      assert.deepEqual(bars.find(([name]) => name === "plain-attr")[1], [
+        ["Changed Props", ""],
+        [`-${NB}v`, '"a"'],
+        [`+${NB}v`, '"b"'],
+      ]);
+    });
+
+    test("plain elements: a slow setter gets a bar of its own when it doesn't render", { skip }, () => {
+      const r = result("plainSetterBars");
+      const changed = (name, from, to) => [["Changed Props", ""], [`-${NB}${name}`, from], [`+${NB}${name}`, to]];
+      assert.deepEqual(r.noRender, [
+        ["no-render set slow", changed("slow", "0", "1")],
+        ["no-render set slow", changed("slow", "1", "2")],
+      ]);
+      assert.deepEqual(r.slowSetter, [
+        ["slow-setter set v", changed("v", "1", "2")],
+        ["slow-setter", changed("v", "1", "2")],
+      ]);
+    });
+
+    test("plain elements: errors and unreadable properties pass through, and super.render() is one bar", { skip }, () => {
+      const r = result("plainAwkwardClasses");
+      const unreadable = (name) => [["Changed Props", ""], [`-${NB}${name}`, "(could not read)"], [`+${NB}${name}`, "1"]];
+      assert.deepEqual(r.writeOnly, { error: null, bars: [["awkward-sub", false, unreadable("writeOnly")]] });
+      assert.deepEqual(r.broken, { error: null, bars: [["awkward-sub", false, unreadable("broken")]] });
+      assert.deepEqual(r.bad, { error: "bad setter", bars: [["awkward-sub set bad", true, [["Error", "bad setter"], ...unreadable("bad")]]] });
+      assert.deepEqual(r.badRender, { error: "bad render", bars: [["awkward-sub", true, [["Error", "bad render"], ...unreadable("badRender")]]] });
+      assert.deepEqual(r.locked, { error: null, bars: [] });
+    });
+
+    test("plain elements: property tracking can be disabled, and the render method renamed", { skip }, () => {
+      assert.deepEqual(result("plainSettings"), { off: [], other: ["other-method"], excluded: [] });
+    });
+
+    test("Stencil: changes are matched to renders only when there's exactly one each", { skip }, () => {
+      assert.deepEqual(result("stencilChangesAreMatchedOrLeftOut"), {
+        oneEach: [["1"], ["2"]],
+        extraRender: [null, null],
+        leftOver: [null],
+        sameOnceConverted: [null],
+        batched: [["Changes batched", "2"], ["Changed Props", ""], [`-${NB}v`, "3"], [`+${NB}v`, "5"]],
+        tooOld: [null],
+        otherTag: [["9"]],
+        ownRender: ["st-not"],
+        notWatching: [null],
+      });
+    });
+
     test("Lit: a change made in updated() is a red Cascading Update around the extra update", { skip }, () => {
       const r = result("litCascadingUpdate");
       assert.ok(r.scheduler.includes("Cascading Update"), r.scheduler.join());

@@ -439,7 +439,7 @@ test("the public API is exactly what the README documents", async () => {
 test("without customElements (Node, some SSR), the element helpers do nothing harmful", async () => {
   const { trackElement } = await import("../dist/index.js");
   const { instrumentAll } = await import("../dist/define.js");
-  const { labelFor } = await import("../dist/define.js");
+  const { labelFor } = await import("../dist/elements.js");
   assert.equal(typeof customElements, "undefined");
   const stop = instrumentAll();
   stop();

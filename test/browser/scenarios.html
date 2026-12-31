@@ -126,12 +126,14 @@
     },
 
     async failedDefineLeavesClassAlone() {
-      class Taken extends HTMLElement { connectedCallback() {} }
+      class Taken extends HTMLElement { connectedCallback() {} set items(v) {} render() {} }
       customElements.define("taken-el", class extends HTMLElement {});
-      const before = Taken.prototype.connectedCallback;
+      const describe = () => JSON.stringify(Reflect.ownKeys(Taken.prototype).map(String));
+      const parts = () => [Taken.prototype.connectedCallback, Taken.prototype.render, Object.getOwnPropertyDescriptor(Taken.prototype, "items").set];
+      const before = [describe(), ...parts()];
       let threw = null;
       try { define("taken-el", Taken); } catch (e) { threw = e.name; }
-      return { threw, untouched: Taken.prototype.connectedCallback === before };
+      return { threw, untouched: [describe(), ...parts()].every((p, i) => p === before[i]) };
     },
 
     async upgradeCountIncludesShadowRoots() {
@@ -313,6 +315,194 @@
 
       const rows = (got) => on("Components", got).find((b) => b.name === "lit-async-child")?.rows;
       return { rendered: rows(rendered), appended: rows(appended), top: rows(top) };
+    },
+
+    async plainPropertyUpdates() {
+      class PlainSync extends HTMLElement {
+        #v = 0;
+        get v() { return this.#v; }
+        set v(value) { this.#v = value; this.render(); }
+        connectedCallback() { this.render(); }
+        render() { work(0.3); }
+      }
+      class PlainBatched extends HTMLElement {
+        #v = 0;
+        #queued = null;
+        get v() { return this.#v; }
+        set v(value) { this.#v = value; this.updated = this.#queued ??= Promise.resolve().then(() => { this.#queued = null; this.render(); }); }
+        render() { work(0.3); }
+      }
+      class PlainParent extends HTMLElement {
+        #count = 0;
+        get count() { return this.#count; }
+        set count(value) { this.#count = value; this.render(); }
+        connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = "<plain-sync></plain-sync><plain-batched></plain-batched>"; }
+        render() { work(0.3); this.sync.v = this.#count; }
+        get sync() { return this.shadowRoot.querySelector("plain-sync"); }
+        get batched() { return this.shadowRoot.querySelector("plain-batched"); }
+      }
+      define("plain-sync", PlainSync);
+      define("plain-batched", PlainBatched);
+      define("plain-parent", PlainParent);
+      const parent = document.createElement("plain-parent");
+      const mount = await collect(() => document.body.append(parent));
+      const rows = (got, name) => got.filter((b) => b.name === name).map((b) => b.rows);
+      const { sync, batched } = parent;
+
+      return {
+        mount: rows(mount, "plain-sync"),
+        sync: rows(await collect(() => { sync.v = 1; }), "plain-sync"),
+        same: names(await collect(() => { sync.v = 1; })),
+        batched: rows(await collect(async () => { batched.v = 1; batched.v = 2; await batched.updated; }), "plain-batched"),
+        fromParent: rows(await collect(() => { parent.count = 5; }), "plain-sync"),
+      };
+    },
+
+    async plainInsideLit() {
+      class PlainKid extends HTMLElement {
+        set v(value) { this.render(); }
+        render() { work(0.3); }
+      }
+      class LitOuter extends LitElement {
+        static properties = { v: { type: Number } };
+        constructor() { super(); this.v = 0; trackLitUpdates(this); }
+        render() { return html`<plain-kid .v=${this.v}></plain-kid>`; }
+      }
+      define("plain-kid", PlainKid);
+      customElements.define("lit-outer", LitOuter);
+      const el = new LitOuter();
+      document.body.append(el);
+      await el.updateComplete;
+      const got = await collect(async () => { el.v++; await el.updateComplete; });
+      return got.find((b) => b.name === "plain-kid")?.rows;
+    },
+
+    async plainAttributeSetter() {
+      class PlainAttr extends HTMLElement {
+        static observedAttributes = ["v"];
+        get v() { return this.getAttribute("v"); }
+        set v(value) { this.setAttribute("v", value); }
+        attributeChangedCallback() { this.render(); }
+        render() { work(0.3); }
+      }
+      define("plain-attr", PlainAttr);
+      const el = document.createElement("plain-attr");
+      document.body.append(el);
+      el.v = "a";
+      const got = await collect(() => { el.v = "b"; });
+      return got.map((b) => [b.name, b.rows]);
+    },
+
+    async plainSetterBars() {
+      class NoRender extends HTMLElement {
+        #slow = 0;
+        get slow() { return this.#slow; }
+        set slow(value) { work(0.3); this.#slow = value; }
+      }
+      class SlowSetter extends HTMLElement {
+        #v = 0;
+        get v() { return this.#v; }
+        set v(value) { work(0.3); this.#v = value; this.updated = Promise.resolve().then(() => this.render()); }
+        render() { work(0.3); }
+      }
+      define("no-render", NoRender);
+      define("slow-setter", SlowSetter);
+      const [a, b] = ["no-render", "slow-setter"].map((tag) => document.body.appendChild(document.createElement(tag)));
+      b.v = 1;
+      await b.updated;
+      const shown = (got) => got.map((x) => [x.name, x.rows]);
+      return {
+        noRender: shown(await collect(() => { a.slow = 1; a.slow = 2; })),
+        slowSetter: shown(await collect(async () => { b.v = 2; await b.updated; })),
+      };
+    },
+
+    async plainAwkwardClasses() {
+      class Awkward extends HTMLElement {
+        set writeOnly(value) { this.render(); }
+        get broken() { throw new Error("no reading"); }
+        set broken(value) { this.render(); }
+        set bad(value) { throw new TypeError("bad setter"); }
+        set badRender(value) { this.fail = true; this.render(); }
+        render() { work(0.3); if (this.fail) { this.fail = false; throw new TypeError("bad render"); } }
+      }
+      Object.defineProperty(Awkward.prototype, "locked", { set() {}, configurable: false });
+      class AwkwardSub extends Awkward { render() { super.render(); } }
+      define("awkward-base", Awkward);
+      define("awkward-sub", AwkwardSub);
+      const el = document.body.appendChild(document.createElement("awkward-sub"));
+      el.render();
+      const run = async (fn) => {
+        let error = null;
+        const got = await collect(() => { try { fn(); } catch (e) { error = e.message; } });
+        return { error, bars: got.map((b) => [b.name, b.color === "error", b.rows]) };
+      };
+      return {
+        writeOnly: await run(() => { el.writeOnly = 1; }),
+        broken: await run(() => { el.broken = 1; }),
+        bad: await run(() => { el.bad = 1; }),
+        badRender: await run(() => { el.badRender = 1; }),
+        locked: await run(() => { el.locked = 1; }),
+      };
+    },
+
+    async plainSettings() {
+      const make = () => class extends HTMLElement {
+        set v(value) { work(0.3); this.update(); }
+        update() { work(0.3); }
+        render() { work(0.3); }
+      };
+      const before = getConfig();
+      configure({ properties: false });
+      define("props-off", make());
+      configure({ properties: true, renderMethods: ["update"] });
+      define("other-method", make());
+      const [off, other] = ["props-off", "other-method"].map((tag) => document.body.appendChild(document.createElement(tag)));
+      other.v = 0;
+      const got = {
+        off: names(await collect(() => { off.v = 1; })),
+        other: names(await collect(() => { other.v = 1; other.render(); })),
+      };
+      configure({ exclude: ["other-"] });
+      got.excluded = names(await collect(() => { other.v = 1; other.update(); }));
+      configure(before);
+      return got;
+    },
+
+    async stencilChangesAreMatchedOrLeftOut() {
+      const { queueStencilChanges, matchStencilChanges } = await import("/dist/properties.js");
+      const make = (marker) => class extends HTMLElement {
+        #v = 0;
+        [marker]() {}
+        get v() { return this.#v; }
+        set v(value) { this.#v = Number(value); }
+        render() { work(0.3); }
+      };
+      define("st-one", make("componentOnReady"));
+      define("st-two", make("__registerHost"));
+      define("st-not", make("somethingElse"));
+      const add = (tag) => document.body.appendChild(document.createElement(tag));
+      const [a, b, two] = [add("st-one"), add("st-one"), add("st-two")];
+      const rows = (tag, starts) => matchStencilChanges(tag, starts).map((m) => m && m.rows.filter(([k]) => k.startsWith("+")).map(([, v]) => v));
+      const later = () => performance.now() + 1;
+      queueStencilChanges(true);
+      const out = {};
+      a.v = 1; b.v = 2; two.v = 9;
+      out.oneEach = rows("st-one", [later(), later()]);
+      a.v = 3;
+      out.extraRender = rows("st-one", [later(), later()]);
+      out.leftOver = rows("st-one", [later()]);
+      a.v = "3";
+      out.sameOnceConverted = rows("st-one", [later()]);
+      a.v = 4; a.v = 5;
+      out.batched = matchStencilChanges("st-one", [later()])[0]?.rows;
+      a.v = 6;
+      out.tooOld = rows("st-one", [performance.now() + 5000]);
+      out.otherTag = rows("st-two", [later()]);
+      out.ownRender = names(await collect(() => { a.render(); add("st-not").render(); }));
+      queueStencilChanges(false);
+      out.notWatching = rows("st-one", [later()]);
+      return out;
     },
 
     async litCascadingUpdate() {

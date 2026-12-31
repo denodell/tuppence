@@ -1,6 +1,7 @@
 import { Tracks, defaultTrackGroup, effectColor, isExcluded, minDuration, renderColor } from "../emit.js";
 import { rerouteMeasures } from "../reroute.js";
 import { groupFor } from "../groups.js";
+import { matchStencilChanges, queueStencilChanges } from "../properties.js";
 
 function stencilGroup(tag: string): string {
   const ctor = typeof customElements !== "undefined" ? customElements.get(tag) : undefined;
@@ -14,6 +15,23 @@ const SETUP = new Set(["createInstance", "attachStyles", "registerStyles", "hydr
 /** Shows Stencil's own dev-build timings on the same tracks. */
 export function observeStencilProfile(): () => void {
   if (stop) return stop;
+  queueStencilChanges(true);
+
+  const causes = new WeakMap<PerformanceEntry, ReturnType<typeof matchStencilChanges>[number]>();
+  const matchRenders = (entries: PerformanceEntry[]) => {
+    const renders = new Map<string, PerformanceEntry[]>();
+    for (const entry of entries) {
+      const tag = /^\[Stencil\] render\(\) <([^>]+)>$/.exec(entry.name)?.[1];
+      if (!tag) continue;
+      const list = renders.get(tag);
+      if (list) list.push(entry);
+      else renders.set(tag, [entry]);
+    }
+    for (const [tag, list] of renders) {
+      list.sort((a, b) => a.startTime - b.startTime);
+      matchStencilChanges(tag, list.map((e) => e.startTime)).forEach((cause, i) => causes.set(list[i], cause));
+    }
+  };
 
   const disconnect = rerouteMeasures(/^\[Stencil\] (\w+)\(\) <([^>]*)>$/, (match, entry) => {
     const [, fn, tag] = match;
@@ -22,8 +40,17 @@ export function observeStencilProfile(): () => void {
     const trackGroup = stencilGroup(tag);
 
     switch (fn) {
-      case "render":
-        return { name: tag, track: Tracks.components, trackGroup, color: renderColor(ms) };
+      case "render": {
+        const cause = causes.get(entry);
+        return {
+          name: tag,
+          track: Tracks.components,
+          trackGroup,
+          color: renderColor(ms),
+          task: cause?.task,
+          properties: cause?.rows,
+        };
+      }
       case "update":
         return { name: "Render and Commit", track: Tracks.scheduler, trackGroup, color: "primary-dark" };
       case "postUpdate":
@@ -38,7 +65,7 @@ export function observeStencilProfile(): () => void {
           ? { name: `${tag} ${fn}`, track: Tracks.components, trackGroup, color: renderColor(ms) }
           : null;
     }
-  });
+  }, matchRenders);
 
   const lanes = new Map<string, Lanes>();
   const disconnectLoads = rerouteMeasures(
@@ -65,6 +92,7 @@ export function observeStencilProfile(): () => void {
   stop = () => {
     disconnect();
     disconnectLoads();
+    queueStencilChanges(false);
     stop = null;
   };
   return stop;

@@ -27,6 +27,10 @@ export interface Config {
    * like "sp-icon-". A regular expression is tested against the whole tag name.
    */
   exclude: ReadonlyArray<string | RegExp>;
+  /** Times property setters on elements that don't use Lit. Set before elements are defined. */
+  properties: boolean;
+  /** Names of the methods that render elements that don't use Lit. Set before elements are defined. */
+  renderMethods: readonly string[];
 }
 
 const config: Config = {
@@ -35,6 +39,8 @@ const config: Config = {
   strategy: "auto",
   minDuration: 0.05,
   exclude: [],
+  properties: true,
+  renderMethods: ["render"],
 };
 
 let excluded: Array<(tag: string) => boolean> = [];
@@ -65,7 +71,7 @@ function compileExclude(list: ReadonlyArray<string | RegExp>): Array<(tag: strin
 
 /** Returns a copy of the current settings. */
 export function getConfig(): Readonly<Config> {
-  return { ...config, exclude: [...config.exclude] };
+  return { ...config, exclude: [...config.exclude], renderMethods: [...config.renderMethods] };
 }
 
 export function isExcluded(tag: string): boolean {
@@ -78,6 +84,10 @@ export function isEnabled(): boolean {
 
 export function defaultTrackGroup(): string {
   return config.trackGroup;
+}
+
+export function propertySettings(): Pick<Config, "properties" | "renderMethods"> {
+  return config;
 }
 
 export function minDuration(): number {

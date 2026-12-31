@@ -17,7 +17,7 @@ import {
   type ConsoleTask,
   type Properties,
 } from "../emit.js";
-import { labelFor } from "../define.js";
+import { hostLabel, labelFor, runAs } from "../elements.js";
 import { groupFor } from "../groups.js";
 import { kindOf, sameContentsNewObject, type Kind } from "../compare.js";
 
@@ -191,7 +191,7 @@ class LitUpdateTracker implements ReactiveController {
       let error: unknown;
       let failed = true;
       try {
-        result = performUpdate.call(this);
+        result = runAs(this, tracker.tag, () => performUpdate.call(this));
         failed = false;
       } catch (e) {
         error = e;
@@ -209,9 +209,7 @@ class LitUpdateTracker implements ReactiveController {
   }
 
   private get parent(): string | null {
-    if (this.owner) return this.owner;
-    const root = this.host.getRootNode();
-    return typeof ShadowRoot !== "undefined" && root instanceof ShadowRoot ? labelFor(root.host) : null;
+    return this.owner ?? hostLabel(this.host);
   }
 
   private get current(): Frame | undefined {
