@@ -85,6 +85,50 @@ test("real Stencil timings become React-style bars", { skip, timeout: 180000 }, 
   }
 });
 
+test("with tuppence/register, a Stencil render shows the property change behind it", { skip, timeout: 180000 }, async () => {
+  const out = build();
+  fs.writeFileSync(path.join(out, "register.html"), `<!doctype html><meta charset="utf-8">
+<script type="module">
+  import "/dist/register.js";
+  import { configure } from "/dist/index.js";
+  import { observeStencilProfile } from "/dist/adapters/stencil.js";
+  configure({ strategy: "measure" });
+  observeStencilProfile();
+  window.bars = [];
+  new PerformanceObserver((list) => {
+    for (const { name, detail } of list.getEntries()) {
+      if (name === "my-badge" && detail?.devtools?.properties) bars.push(detail.devtools.properties);
+    }
+  }).observe({ type: "measure" });
+  await import("/build/demo.esm.js");
+</script>
+<my-counter></my-counter><my-counter></my-counter>`);
+  const server = await serve(out);
+  const browser = await launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(`${server.origin}/register.html`, { waitUntil: "networkidle0" });
+    const changes = (fn) =>
+      page.evaluate(async (body) => {
+        const settle = () => new Promise((r) => setTimeout(r, 200));
+        await settle();
+        window.bars.length = 0;
+        const counters = [...document.querySelectorAll("my-counter")];
+        new Function("counters", "badges", body)(counters, counters.map((c) => c.shadowRoot.querySelector("my-badge")));
+        await settle();
+        return window.bars;
+      }, fn);
+    const changed = (from, to) => [["Parent", "my-counter"], ["Changed Props", ""], ["-\u00a0value", from], ["+\u00a0value", to]];
+
+    assert.deepEqual(await changes("setTimeout(() => { badges[0].value = 7; })"), [changed("0", "7")]);
+    assert.deepEqual(await changes("badges[1].value = 8; badges[0].value = 9;"), [changed("0", "8"), changed("7", "9")]);
+    assert.deepEqual(await changes("counters[1].shadowRoot.querySelector('button').click()"), [changed("8", "1")]);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 function checkBars(tracks, names, count, data) {
   assert.equal(count("Scheduler", "Render and Commit"), 6, names("Scheduler").join());
   assert.ok(count("Components", "my-counter") >= 3 + 2, "renders, and componentDidUpdate after each click");

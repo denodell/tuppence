@@ -49,10 +49,17 @@ Tuppence is a development tool. Production builds use an empty version of the pa
 | **my-element** (purple) | `firstUpdated()` and `updated()`. |
 | **Mount** | A component's first update. |
 | **my-element connected** | Lifecycle callbacks: `connected`, `disconnected`, `attributeChanged` and `adopted`. |
+| **my-element set items** | A property setter that didn't render, when it takes 0.05 ms or more. Only for elements that don't use Lit or Stencil. |
 
 **Upgrade** shows each [`customElements.define`](https://developer.mozilla.org/en-US/docs/Web/API/CustomElementRegistry/define) call. Click one of its bars to see how many elements already on the page were upgraded.
 
 Bars get darker the longer they take, using React's thresholds. Errors show as red bars with the error message.
+
+## Plain custom elements
+
+Plain custom elements get the same details when you set one of their properties: the parent, the old and new values, and the line of code that made the change. It works for properties with a setter, whether the element renders right away or later on.
+
+Tuppence times the render if it's in a method called `render()`. If yours has another name, add it to the [`renderMethods` setting](#settings).
 
 ## Tracking specific elements
 
@@ -74,7 +81,7 @@ class MyCounter extends LitElement {
 }
 ```
 
-`trackElement(MyCard)` adds the lifecycle bars without defining the element. Call it before `customElements.define`.
+`trackElement(MyCard)` adds the lifecycle and property bars without defining the element. Call it before `customElements.define`.
 
 ## Tracking your own code
 
@@ -133,11 +140,13 @@ import { observeStencilProfile } from "tuppence/stencil";
 observeStencilProfile();
 ```
 
+With `tuppence/register` imported too, clicking a component's bar shows the property change behind the render. Stencil's timings give the component's name but not which element it was, so if Tuppence can't tell them apart it leaves the change out. A component's own `@State` changes only show up in `dist-custom-elements` builds.
+
 Stencil times rendering and DOM updates together, so each update shows as a single **Render and Commit** bar. A **Loading** track shows the app starting up and each component's code loading.
 
 ### Publishing Stencil components
 
-A normal `stencil build` leaves Stencil's timings out, so apps using your published package only get the lifecycle bars. You can publish a second build with the timings in, and use the `"development"` [export condition](https://nodejs.org/api/packages.html#conditional-exports) so bundlers pick it in development:
+A normal `stencil build` leaves Stencil's timings out, so apps using your published package don't get render bars unless it's a `dist-custom-elements` build. You can publish a second build with the timings in, and use the `"development"` [export condition](https://nodejs.org/api/packages.html#conditional-exports) so bundlers pick it in development:
 
 ```js
 // stencil.profile.config.ts: your normal config, built into its own folder
@@ -192,6 +201,8 @@ configure({
   minDuration: 0,         // render even the shortest callbacks (default 0.05 ms)
   strategy: "timestamp",  // lighter bars, name and color only
   exclude: ["sp-icon-", /-skeleton$/], // leave these elements out
+  renderMethods: ["render", "update"], // methods that render plain elements (default ["render"])
+  properties: false,      // leave out property changes on plain and Stencil elements
   enabled: false,         // disable it completely
 });
 ```
@@ -226,7 +237,7 @@ Both are also online, at [denodell.github.io/tuppence](https://denodell.github.i
 - Tracks only show up in Chrome and Edge. Other browsers ignore them.
 - Anything under 0.1 ms is too short to render.
 - Only synchronous work is timed.
-- Render details are for Lit and Stencil. Other custom elements get the Upgrade and lifecycle bars, and can use `track` for the rest.
+- Other libraries that build custom elements only get render bars if they render in a method listed in `renderMethods`. You can use `track` for the rest.
 - Lit components update one at a time, so their bars appear side by side instead of nested like React's. **Triggered by** shows which parent caused a child's update.
 
 ## Development

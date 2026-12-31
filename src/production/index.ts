@@ -13,7 +13,15 @@ export type {
 export function configure(_options: Partial<Config>): void {}
 
 export function getConfig(): Readonly<Config> {
-  return { enabled: false, trackGroup: "Web Components · Tuppence", strategy: "auto", minDuration: 0.05, exclude: [] };
+  return {
+    enabled: false,
+    trackGroup: "Web Components · Tuppence",
+    strategy: "auto",
+    minDuration: 0.05,
+    exclude: [],
+    properties: true,
+    renderMethods: ["render"],
+  };
 }
 
 export function track<T>(_name: string, fn: () => T, _options?: TrackOptions): T {

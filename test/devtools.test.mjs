@@ -113,7 +113,7 @@ for (const [mode, query] of [
   });
 }
 
-test("the stack shows the code that made the change, even if the element was created while recording", { skip, timeout: 120000 }, async () => {
+async function recordStacks(run) {
   const server = await serve();
   const browser = await launch();
   let trace;
@@ -132,16 +132,7 @@ test("the stack shows the code that made the change, even if the element was cre
         "disabled-by-default-v8.inspector",
       ],
     });
-    await page.evaluate(async () => {
-      const el = document.createElement("demo-counter");
-      document.body.append(el);
-      await el.updateComplete;
-      await (async function loadCount() {
-        await new Promise((r) => setTimeout(r, 20));
-        el.count = 41;
-      })();
-      await el.updateComplete;
-    });
+    await page.evaluate(run);
     trace = JSON.parse(Buffer.from(await page.tracing.stop()).toString());
   } finally {
     await browser.close();
@@ -152,13 +143,56 @@ test("the stack shows the code that made the change, even if the element was cre
   const { get } = await import("@paulirish/trace_engine/models/trace/extras/StackTraceForEvent.js");
   const { parsedTrace } = await analyzeEvents(trace.traceEvents);
   const data = parsedTrace.data ?? parsedTrace;
-  const bar = summarise(data.ExtensionTraceData).Components.find((e) => props(e)["+\u00a0count"] === "41");
-  assert.ok(bar, "a bar for the change");
+  return (matches) => {
+    const bar = summarise(data.ExtensionTraceData).Components.find((e) => matches(clean(e.name), props(e)));
+    assert.ok(bar, "a bar for the change");
+    const names = [];
+    for (let s = get(bar, data); s; s = s.parent) names.push(s.description, ...s.callFrames.map((f) => f.functionName));
+    return names;
+  };
+}
 
-  const names = [];
-  for (let s = get(bar, data); s; s = s.parent) {
-    names.push(s.description, ...s.callFrames.map((f) => f.functionName));
-  }
+test("the stack shows the code that made the change, even if the element was created while recording", { skip, timeout: 120000 }, async () => {
+  const stackOf = await recordStacks(async () => {
+    const el = document.createElement("demo-counter");
+    document.body.append(el);
+    await el.updateComplete;
+    await (async function loadCount() {
+      await new Promise((r) => setTimeout(r, 20));
+      el.count = 41;
+    })();
+    await el.updateComplete;
+  });
+  const names = stackOf((name, p) => p["+\u00a0count"] === "41");
   assert.ok(names.includes("Set count"), names.join());
   assert.ok(names.includes("loadCount"), names.join());
+});
+
+test("plain elements: the stack shows the code that made the change, even if the render comes later", { skip, timeout: 120000 }, async () => {
+  const stackOf = await recordStacks(async () => {
+    const { define } = await import("/dist/index.js");
+    const work = () => { const end = performance.now() + 1; while (performance.now() < end) {} };
+    define("later-el", class extends HTMLElement {
+      get items() { return this.value; }
+      set items(value) { this.value = value; setTimeout(() => this.render(), 5); }
+      render() { work(); }
+    });
+    define("now-el", class extends HTMLElement {
+      set items(value) { this.render(); }
+      render() { work(); }
+    });
+    const [later, now] = ["later-el", "now-el"].map((tag) => document.body.appendChild(document.createElement(tag)));
+    later.render();
+    now.render();
+    await (async function loadItems() {
+      await new Promise((r) => setTimeout(r, 20));
+      later.items = 1;
+      now.items = 1;
+    })();
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  for (const tag of ["later-el", "now-el"]) {
+    const names = stackOf((name, p) => name === tag && p["+\u00a0items"] === "1");
+    assert.ok(names.includes("loadItems"), `${tag}: ${names.join()}`);
+  }
 });
