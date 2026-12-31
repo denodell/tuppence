@@ -8,6 +8,8 @@ import {
   minDuration,
   now,
   preview,
+  recording,
+  unrecorded,
   withError,
   type EmitOptions,
   type TrackColor,
@@ -86,7 +88,8 @@ function instrument(ctor: CustomElementConstructor, options: TrackElementOptions
 
     const wrapped = function (this: HTMLElement, ...args: unknown[]): unknown {
       const call = () => (original as (...a: unknown[]) => unknown).apply(this, args);
-      if (!isEnabled() || isExcluded(labelFor(this))) return call();
+      if (!upgrading && !recording()) return unrecorded(call);
+      if (isExcluded(labelFor(this))) return call();
 
       let active = inProgress.get(this);
 // When a subclass and its base class are both wrapped, the outer wrapper draws the one bar.
@@ -181,7 +184,8 @@ export function define(
   const countable = Boolean(connected?.[WRAPPED]);
   const previous = upgrading;
   const current = { ctor, count: 0 };
-  upgrading = current;
+  const recorded = previous !== null || recording();
+  if (recorded) upgrading = current;
   const start = now();
   let failed = true;
   try {
@@ -192,12 +196,14 @@ export function define(
     throw error;
   } finally {
     upgrading = previous;
-    emit(`${tagName} define`, start, now(), {
-      track: Tracks.upgrade,
-      trackGroup: groupFor(tagName, ctor),
-      color: failed ? "error" : "tertiary",
-      properties: countable ? [["Elements upgraded", String(current.count)]] : undefined,
-    });
+    if (recorded) {
+      emit(`${tagName} define`, start, now(), {
+        track: Tracks.upgrade,
+        trackGroup: groupFor(tagName, ctor),
+        color: failed ? "error" : "tertiary",
+        properties: countable ? [["Elements upgraded", String(current.count)]] : undefined,
+      });
+    }
   }
 }
 

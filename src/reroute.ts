@@ -1,4 +1,4 @@
-import { emit, type EmitOptions } from "./emit.js";
+import { emit, recording, type EmitOptions } from "./emit.js";
 
 export interface RerouteTarget extends EmitOptions {
   name: string;
@@ -19,11 +19,12 @@ export function rerouteMeasures(
   const re = new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, ""));
 
   const observer = new PerformanceObserver((list) => {
+    const matching = list.getEntries().filter((entry) => re.test(entry.name));
+    if (matching.length === 0 || !recording()) return;
 // In the order they finished, so an inner measure is handled before the one around it.
-    const entries = list
-      .getEntries()
-      .slice()
-      .sort((a, b) => a.startTime + a.duration - (b.startTime + b.duration) || b.startTime - a.startTime);
+    const entries = matching.sort(
+      (a, b) => a.startTime + a.duration - (b.startTime + b.duration) || b.startTime - a.startTime,
+    );
     for (const entry of entries) {
       try {
         const detail = (entry as PerformanceMeasure).detail as
@@ -31,9 +32,7 @@ export function rerouteMeasures(
           | null
           | undefined;
         if (detail && typeof detail === "object" && detail.devtools) continue;
-        const match = re.exec(entry.name);
-        if (!match) continue;
-        const result = map(match, entry);
+        const result = map(re.exec(entry.name)!, entry);
         if (!result) continue;
         for (const { name, start, end, ...options } of Array.isArray(result) ? result : [result]) {
           emit(name, start ?? entry.startTime, end ?? entry.startTime + entry.duration, options);
